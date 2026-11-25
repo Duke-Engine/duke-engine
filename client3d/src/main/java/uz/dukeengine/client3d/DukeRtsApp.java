@@ -840,6 +840,17 @@ final class DukeRtsApp extends SimpleApplication {
         }
     }
 
+    /** See {@link Duke3D#sunless}. */
+    void sunless(List<Vector3f[]> boxes) {
+        light.shadows().spare(boxes);
+    }
+
+    /** See {@link Duke3D#sunShadows}. */
+    void sunShadows(float reach) {
+        light.shadows().groupFor(0f);
+        light.shadows().reach(reach);
+    }
+
     /** See {@link Duke3D#relightRoomProbes}. */
     void relightRoomProbes() {
         if (physicalLook != null) {

@@ -599,6 +599,26 @@ public final class Duke3D {
     }
 
     /**
+     * The sun's shadows cast by a game's own scene ({@link #scene}) as by the world's things: whatever in it is set to
+     * cast, out to {@code reach} units from the camera (the camera's whole reach for 0). From any thread;
+     * {@link #shadows} still turns every shadow off.
+     */
+    public void sunShadows(float reach) {
+        later(client -> client.sunShadows(reach));
+    }
+
+    /**
+     * The rooms of the scene the sun never reaches, lit by their own lamps alone: each box its least and its greatest
+     * corner in the world's coordinates. The sun's shadows leave what is inside one as drawn: under its own roof it
+     * would be all shadow, with no sun in the picture to take away. In place of those said before; none for an empty
+     * list. As many as {@link uz.dukeengine.render.SunShadowFilter#SPARED}. From any thread.
+     */
+    public void sunless(java.util.List<com.jme3.math.Vector3f[]> boxes) {
+        var kept = java.util.List.copyOf(boxes);
+        later(client -> client.sunless(kept));
+    }
+
+    /**
      * The detail preset's switches ({@link DetailPreset}) — shadow decals, the night's emissive materials, the water's
      * soft edge, scaffolds, tree sway, heat and the trees themselves — applied to what is drawn at once and to what is drawn next, so a preset
      * changed in the middle of a match takes away the shadows and the sway already there. {@link DetailPreset#ALL}

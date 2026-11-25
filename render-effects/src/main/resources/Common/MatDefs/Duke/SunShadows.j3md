@@ -63,6 +63,11 @@ MaterialDef Sun Shadows {
         Texture2D Surface
         // Depth, as SceneBuffers holds it. Absent, no contact shadows.
         Texture2D SolidDepth
+        // Rooms the sun does not reach, lit by their own lamps alone: how many, and each box's least and greatest corner
+        // in the world. What is inside one is left as drawn.
+        Int Spared
+        Vector3Array SparedFrom
+        Vector3Array SparedTo
     }
 
     Technique {
@@ -83,6 +88,7 @@ MaterialDef Sun Shadows {
             ONCE : Once
             SURFACE : Surface
             CONTACT : SolidDepth
+            SPARED : Spared
         }
     }
 }
