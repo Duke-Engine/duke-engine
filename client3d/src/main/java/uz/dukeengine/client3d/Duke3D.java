@@ -200,7 +200,9 @@ public final class Duke3D {
     /** Open the window and run the game in it; blocks until the window is closed. */
     public void launch() {
         var client = configured();
-        client.start();
+        // -Dduke.hidden=true: the game runs with no window shown, for a picture taken where none can be (a locked screen).
+        client.start(Boolean.getBoolean("duke.hidden") ? com.jme3.system.JmeContext.Type.OffscreenSurface
+                : com.jme3.system.JmeContext.Type.Display);
         try {
             client.awaitStop(); // the client has stopped its simulation by then (DukeRtsApp.destroy)
         } catch (InterruptedException _) {
