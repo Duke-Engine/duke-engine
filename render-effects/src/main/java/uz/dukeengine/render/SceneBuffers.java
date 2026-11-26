@@ -250,13 +250,24 @@ public final class SceneBuffers implements SceneProcessor {
         return true;
     }
 
-    private static Matrix4f[] bonesOf(Geometry geometry) {
+    /**
+     * The bones {@code geometry} is skinned by, as the shader will see them: the last enabled override of each wins, and
+     * none without a bone count, as a joint's attachments node nulls it for what is held there under the skin's matrices.
+     */
+    static Matrix4f[] bonesOf(Geometry geometry) {
+        Matrix4f[] bones = null;
+        Object count = null;
         for (MatParamOverride override : geometry.getWorldMatParamOverrides().getArray()) {
-            if (override.isEnabled() && override.getName().equals("BoneMatrices")) {
-                return (Matrix4f[]) override.getValue();
+            if (!override.isEnabled()) {
+                continue;
+            }
+            switch (override.getName()) {
+                case "BoneMatrices" -> bones = (Matrix4f[]) override.getValue();
+                case "NumberOfBones" -> count = override.getValue();
+                default -> { }
             }
         }
-        return null;
+        return count == null ? null : bones;
     }
 
     /** A skinned vertex shader holds two matrices of four vectors a bone, the count rounded up as SkinningControl does it. */

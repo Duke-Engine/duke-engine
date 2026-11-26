@@ -9,6 +9,7 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.jme3.asset.DesktopAssetManager;
+import com.jme3.material.MatParamOverride;
 import com.jme3.material.Material;
 import com.jme3.material.RenderState;
 import com.jme3.math.Matrix4f;
@@ -19,7 +20,9 @@ import com.jme3.renderer.RenderManager;
 import com.jme3.renderer.ViewPort;
 import com.jme3.renderer.queue.RenderQueue;
 import com.jme3.scene.Geometry;
+import com.jme3.scene.Node;
 import com.jme3.scene.shape.Box;
+import com.jme3.shader.VarType;
 import com.jme3.system.NullRenderer;
 import java.util.EnumSet;
 import org.junit.jupiter.api.Test;
@@ -113,6 +116,25 @@ class SceneBuffersTest {
     void theTwoSkinnedPosesMustFitTheVertexUniforms() {
         assertTrue(SceneBuffers.previousBonesFit(64, 1024), "a usual body on an NVIDIA GPU");
         assertFalse(SceneBuffers.previousBonesFit(130, 1024), "the same GPU runs out");
+    }
+
+    @Test
+    void whatAJointHoldsHasNoBonesThoughItsSkinsMatricesReachIt() {
+        var skin = new Node("skin");
+        var bones = new Matrix4f[] {new Matrix4f()};
+        skin.addMatParamOverride(new MatParamOverride(VarType.Int, "NumberOfBones", 10));
+        skin.addMatParamOverride(new MatParamOverride(VarType.Matrix4Array, "BoneMatrices", bones));
+        var body = box("Common/MatDefs/Light/PBRLighting.j3md");
+        skin.attachChild(body);
+        var held = new Node("attachments");
+        held.addMatParamOverride(new MatParamOverride(VarType.Int, "NumberOfBones", null));
+        skin.attachChild(held);
+        var thing = box("Common/MatDefs/Light/PBRLighting.j3md");
+        held.attachChild(thing);
+        skin.updateGeometricState();
+
+        assertSame(bones, SceneBuffers.bonesOf(body));
+        assertNull(SceneBuffers.bonesOf(thing), "no bone count, so no PREVIOUS_BONES without NUM_BONES");
     }
 
     @Test
