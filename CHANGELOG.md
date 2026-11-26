@@ -3,6 +3,15 @@
 Versions are `major.minor.patch`. While the major is 0, a minor may break what came before — and
 when it does, this page says exactly what to change and how.
 
+## Unreleased
+
+A script can read its block's values and hear what happens to its unit. `ScriptModule.registerScript(factory,
+Guard.Data.class, Guard::new)` also takes a `Function<? super Data, ? extends UnitScript>`, so the script is built with
+the `Data` its block was read into (`Guard(Data data)`); the `Supplier` form stays, for a script whose `Data` holds
+nothing. `UnitScript` has three more hooks, empty by default: `onHurt(DamageType, float amount, ObjectId attacker)`,
+`onHealed(float amount)` and `onDied(Death)`. A script that throws in one is disabled, as in `onUpdate`. Nothing to
+change; the save format is the same.
+
 ## 0.10.1
 
 A thread that ever loaded through an asset manager no longer keeps it alive: the per-thread loaders and locators are

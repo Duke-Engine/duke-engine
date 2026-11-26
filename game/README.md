@@ -58,8 +58,8 @@ eshitadi) haqiqiy localhost TCP orqali checksum'larni bit-aniqlikda solishtiradi
 
 | Fayl | Qator | Vazifa |
 |---|---|---|
-| `script/UnitScript` | 162 | foydalanuvchi kodi uchun barqaror API (Unity `MonoBehaviour` naqshi): `onStart`/`onUpdate` @30 Hz + `findNearestEnemy`, `moveTo`, `attack`, `trainUnit`, `money`… |
-| `script/ScriptModule` | 71 | skriptni engine moduli sifatida yurgizadi; **xatoni izolyatsiya qiladi** — exception tashlagan skript o'chiriladi, sim davom etadi |
+| `script/UnitScript` | 162 | foydalanuvchi kodi uchun barqaror API (Unity `MonoBehaviour` naqshi): `onStart`/`onUpdate` @30 Hz, `onHurt`/`onHealed`/`onDied` + `findNearestEnemy`, `moveTo`, `attack`, `trainUnit`, `money`… |
+| `script/ScriptModule` | 71 | skriptni engine moduli sifatida yurgizadi; **xatoni izolyatsiya qiladi** — exception tashlagan skript (`onUpdate` yoki hodisa ichida) o'chiriladi, sim davom etadi. `registerScript(factory, Data.class, Skript::new)`: `Supplier` (bo'sh `Data`) yoki `Function<Data, …>` — skript blokdagi qiymatlarni konstruktorda `Data` orqali oladi |
 
 ### 2D klient
 

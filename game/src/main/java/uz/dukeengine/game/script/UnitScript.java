@@ -1,10 +1,13 @@
 package uz.dukeengine.game.script;
 
 import uz.dukeengine.core.math.Coord3D;
+import uz.dukeengine.core.module.DamageType;
+import uz.dukeengine.core.module.Death;
 import uz.dukeengine.core.module.MoveUpdate;
 import uz.dukeengine.combat.module.WeaponUpdate;
 import uz.dukeengine.core.player.Relationship;
 import uz.dukeengine.core.thing.GameObject;
+import uz.dukeengine.core.thing.ObjectId;
 import uz.dukeengine.core.thing.World;
 
 /**
@@ -44,6 +47,18 @@ public abstract class UnitScript {
 
     /** Called every logic frame (30×/second of game time). */
     public abstract void onUpdate();
+
+    /** A blow took {@code amount} of health, of {@code type}, dealt by {@code attacker} (null for no one's). */
+    public void onHurt(DamageType type, float amount, ObjectId attacker) {
+    }
+
+    /** The unit was healed by {@code amount}. */
+    public void onHealed(float amount) {
+    }
+
+    /** The unit died, told how it came; it has already left the world. */
+    public void onDied(Death death) {
+    }
 
     // ---- state queries ----
 
