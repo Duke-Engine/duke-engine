@@ -25,6 +25,10 @@ uniform vec3 m_ToSun;
 uniform float m_ShadowIntensity;
 uniform vec4 m_ShadowColor;
 uniform vec2 g_ResolutionInverse;
+#ifdef SPARED
+    uniform vec3 m_SparedFrom[SPARED];
+    uniform vec3 m_SparedTo[SPARED];
+#endif
 #ifdef SOFT
     uniform float m_SunTangent;
 #endif
@@ -254,6 +258,16 @@ void main() {
         gl_FragColor = color;
         return;
     }
+    #ifdef SPARED
+        // Inside a room lit by its own lamps the sun was never in the picture: its roof's shadow has nothing to take away.
+        vec3 inside = worldAt(texCoord, depth);
+        for (int i = 0; i < SPARED; i++) {
+            if (all(greaterThan(inside, m_SparedFrom[i])) && all(lessThan(inside, m_SparedTo[i]))) {
+                gl_FragColor = color;
+                return;
+            }
+        }
+    #endif
     float lit = light(depth) * m_ShadowIntensity + (1.0 - m_ShadowIntensity);
     // Lit, as drawn; in shadow, multiplied by the colour.
     gl_FragColor = vec4(color.rgb * mix(m_ShadowColor.rgb, vec3(1.0), lit), color.a);

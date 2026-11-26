@@ -11,8 +11,11 @@ import com.jme3.renderer.ViewPort;
 import com.jme3.renderer.queue.RenderQueue;
 import com.jme3.scene.Geometry;
 import com.jme3.shadow.AbstractShadowFilter;
+import com.jme3.shader.VarType;
 import com.jme3.shadow.CompareMode;
 import java.util.EnumSet;
+import java.util.List;
+import java.util.logging.Logger;
 import java.util.function.Predicate;
 
 /**
@@ -30,6 +33,9 @@ public final class SunShadowFilter extends AbstractShadowFilter<SunCascades> {
     /** shortcut: one shadow distance for every game's world size, make it a setting when a game needs another. */
     private static final float DISTANCE = 500f;
     private static final float FADE = 50f;
+    /** As many rooms as {@link #spare} takes. */
+    public static final int SPARED = 16;
+    private static final Logger LOG = Logger.getLogger(SunShadowFilter.class.getName());
 
     private final boolean contact;
 
@@ -71,6 +77,33 @@ public final class SunShadowFilter extends AbstractShadowFilter<SunCascades> {
     /** The sun that lights the scene, where the light these are drawn from is another. */
     public void sun(Vector3f direction) {
         shadowRenderer.sun(direction);
+    }
+
+    /**
+     * The rooms the sun does not reach, lit by their own lamps alone: what is inside one of these boxes, each its least
+     * and its greatest corner in the world, is left as drawn, whatever stands between it and the sun. With none every
+     * pixel is shaded. No more than {@link #SPARED} are kept: the rest are shaded, and said.
+     */
+    public void spare(List<Vector3f[]> boxes) {
+        if (boxes.isEmpty()) {
+            material.clearParam("Spared");
+            material.clearParam("SparedFrom");
+            material.clearParam("SparedTo");
+            return;
+        }
+        if (boxes.size() > SPARED) {
+            LOG.warning("the sun's shadows spare " + SPARED + " rooms, not the " + boxes.size() + " asked: the last ones are shaded");
+        }
+        // Always as many as there may be, the rest boxes with nothing in them: the shader is made once, not at each change.
+        var from = new Vector3f[SPARED];
+        var to = new Vector3f[SPARED];
+        for (int i = 0; i < SPARED; i++) {
+            from[i] = i < boxes.size() ? boxes.get(i)[0] : Vector3f.UNIT_XYZ;
+            to[i] = i < boxes.size() ? boxes.get(i)[1] : Vector3f.ZERO;
+        }
+        material.setInt("Spared", SPARED);
+        material.setParam("SparedFrom", VarType.Vector3Array, from);
+        material.setParam("SparedTo", VarType.Vector3Array, to);
     }
 
     @Override

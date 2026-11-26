@@ -63,6 +63,8 @@ final class SunShadows {
     private boolean on = true;
     /** How far from the camera shadows are drawn, fading out over the last of it; the camera's whole reach where 0. */
     private float reach;
+    /** The rooms lit by their own lamps alone, each box's least and greatest corner: no shadow of the sun's falls in them. */
+    private List<Vector3f[]> spared = List.of();
 
     SunShadows(AssetManager assets, ViewPort view, Vector3f sun) {
         this.assets = assets;
@@ -106,6 +108,16 @@ final class SunShadows {
         groups.values().forEach(group -> {
             if (group instanceof SunShadowFilter soft) {
                 soft.sun(sun);
+            }
+        });
+    }
+
+    /** The rooms the sun's shadows leave as drawn from now on: see {@link SunShadowFilter#spare}. */
+    void spare(List<Vector3f[]> boxes) {
+        spared = List.copyOf(boxes);
+        groups.values().forEach(group -> {
+            if (group instanceof SunShadowFilter soft) {
+                soft.spare(spared);
             }
         });
     }
@@ -178,6 +190,7 @@ final class SunShadows {
             lights.put(least, light);
             var soft = new SunShadowFilter(assets, light, picture, groups.isEmpty(), geometry -> least == leastOf(geometry));
             soft.sun(sun);
+            soft.spare(spared);
             group = soft;
         }
         group.getShadowMaterial().setColor("ShadowColor", colour);

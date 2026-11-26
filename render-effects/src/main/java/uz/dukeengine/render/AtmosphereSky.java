@@ -78,7 +78,10 @@ public final class AtmosphereSky {
     private double probeMillis;
     private int bakes;
 
-    /** @param scene the node the probe lights: the whole world. The drawn sky is not in it until a game puts it where it wants. */
+    /**
+     * @param scene the node the probe lights: the whole world; null for a game the probe lights nothing of, and none
+     *              is baked. The drawn sky is not in it until a game puts it where it wants.
+     */
     public AtmosphereSky(AssetManager assets, RenderManager renderManager, Node scene) {
         this.assets = assets;
         this.renderManager = renderManager;
@@ -106,7 +109,7 @@ public final class AtmosphereSky {
         return drawn;
     }
 
-    /** The light probe of the sky, in the scene it was given; null before the first {@link #follow}. */
+    /** The light probe of the sky, in the scene it was given; null before the first {@link #follow}, and with no scene. */
     public LightProbe probe() {
         return probe;
     }
@@ -144,7 +147,7 @@ public final class AtmosphereSky {
         if (painting == null && moved(direction, sun)) {
             askedToSun = direction;
             askedSun = sun.clone();
-            if (probe == null) {
+            if (cube == null) {
                 install(paint(direction, sun.clone()));
             } else {
                 var to = direction;
@@ -194,6 +197,10 @@ public final class AtmosphereSky {
         } else {
             ((Geometry) cube).getMaterial().setTexture("Texture", painted.texture());
         }
+        bakes++;
+        if (scene == null) {
+            return;
+        }
         long start = System.nanoTime();
         if (probe != null) {
             scene.removeLight(probe);
@@ -201,6 +208,5 @@ public final class AtmosphereSky {
         probe = SkyProbe.bake(assets, renderManager, painted.texture(), PROBE_SIZE);
         scene.addLight(probe);
         probeMillis = (System.nanoTime() - start) / 1e6;
-        bakes++;
     }
 }
