@@ -12,6 +12,14 @@ nothing. `UnitScript` has three more hooks, empty by default: `onHurt(DamageType
 `onHealed(float amount)` and `onDied(Death)`. A script that throws in one is disabled, as in `onUpdate`. Nothing to
 change; the save format is the same.
 
+Less flicker in a still picture: GTAO looks in four directions a pixel, not two, so the ground round thin things (grass)
+no longer crawls with a grain TAA cannot hold, and the sun's contact shadows keep their steps within a pixel over 1080
+lines (shorter there, in the world), so thin casters no longer stand in a turning scatter of dots. A lamp's shadow
+(`LocalShadowFilter`) takes its share of the light, and whether the surface faces the lamp at all, from the scene's
+normals rather than from the depth's: those waver a little each frame as TAA shifts the pixels, and where a lamp was
+nearly all the light, whole walls shimmered with it (a held view of a lamp-lit stairwell: a mean change of 1.44 a frame,
+now 0.12). Nothing to change.
+
 ## 0.10.1
 
 A thread that ever loaded through an asset manager no longer keeps it alive: the per-thread loaders and locators are

@@ -178,6 +178,7 @@ public final class LocalShadowFilter extends Filter {
         atlasBuffer.setName("LocalShadows");
         atlasBuffer.setDepthTarget(FrameBufferTarget.newTarget(atlas));
         material.setTexture("Atlas", atlas);
+        SceneBuffers.on(manager, rm, vp, w, h).ifPresent(buffers -> material.setTexture("Surface", buffers.normalRoughness()));
         Arrays.fill(drawn, 0L);
         Arrays.fill(drawnFor, null);
     }
@@ -258,6 +259,7 @@ public final class LocalShadowFilter extends Filter {
         material.setParam("FaceMatrix", VarType.Matrix4Array, matrices);
         material.setVector3("Fill", new Vector3f(fill.r, fill.g, fill.b));
         material.setMatrix4("ViewProjectionMatrixInverse", view.getViewProjectionMatrix().invert());
+        material.setMatrix4("View", view.getViewMatrix());
         frame++;
     }
 

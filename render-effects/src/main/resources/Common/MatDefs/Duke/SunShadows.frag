@@ -66,8 +66,11 @@ const float BLEND = 0.15;
 // Over this much of the cosine to the sun, a surface turns from lit to facing away.
 const float TERMINATOR = 0.1;
 // How far a contact shadow reaches, as a share of the distance from the eye: some 14 pixels at 1080p and a 45 degree view
-// whatever the world's scale, so its steps cannot jump a pixel and so leave dots round anything thin.
+// whatever the world's scale, so its steps cannot jump a pixel and so leave dots round anything thin. Over 1080 lines it is
+// shortened to keep those pixels (contactLight): at 1800 its twelve steps went two pixels apart, and every blade of grass
+// stood in a scatter of dots that turned with the frame.
 const float CONTACT_REACH = 0.015;
+const float CONTACT_LINES = 1080.0;
 const int CONTACT_STEPS = 12;
 
 vec3 point;
@@ -190,7 +193,7 @@ float fromTheMaps() {
 // so the surface and what curves away from it never shadow themselves; and must stand no further in front of the ray
 // than the ray is long, so a thing far in front of the ground never shadows the ground behind it on the screen.
 float contactLight() {
-    float reach = CONTACT_REACH * viewDepth;
+    float reach = CONTACT_REACH * viewDepth * min(1.0, CONTACT_LINES * g_ResolutionInverse.y);
     float lit = 1.0;
     for (int i = 0; i < CONTACT_STEPS; i++) {
         float along = (float(i) + dither) / float(CONTACT_STEPS);

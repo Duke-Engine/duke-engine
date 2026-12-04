@@ -11,6 +11,9 @@ MaterialDef Local Shadows {
         Texture2D DepthTexture
 
         Matrix4 ViewProjectionMatrixInverse
+        // The scene's view-space normals (SceneBuffers), and the camera's view matrix to turn a light's way into them.
+        Texture2D Surface
+        Matrix4 View
 
         // How many lights can have a shadow at once.
         Int Slots
@@ -45,6 +48,7 @@ MaterialDef Local Shadows {
             RESOLVE_MS : NumSamples
             RESOLVE_DEPTH_MS : NumSamplesDepth
             SLOTS : Slots
+            SURFACE : Surface
         }
     }
 }

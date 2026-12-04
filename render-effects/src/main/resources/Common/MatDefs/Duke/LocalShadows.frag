@@ -16,6 +16,10 @@ uniform vec4 m_LightTile[SLOTS];
 uniform mat4 m_FaceMatrix[SLOTS * 6];
 uniform vec3 m_Fill;
 uniform vec4 m_LightColour[SLOTS];
+#ifdef SURFACE
+    uniform sampler2D m_Surface;
+    uniform mat4 m_View;
+#endif
 
 varying vec2 texCoord;
 
@@ -131,6 +135,7 @@ void main() {
     float dither = fract(52.9829189 * fract(dot(gl_FragCoord.xy + 5.588238 * float(m_Frame), vec2(0.06711056, 0.00583715))));
     spin = vec2(cos(dither * 6.2831853), sin(dither * 6.2831853));
     vec3 normal = vec3(0.0);
+    vec3 smoothed = vec3(0.0);
     bool known = false;
     vec3 scale = vec3(1.0);
     for (int i = 0; i < SLOTS; i++) {
@@ -146,10 +151,22 @@ void main() {
         }
         if (!known) {
             normal = faceAt(depth);
+            #ifdef SURFACE
+                smoothed = texture2D(m_Surface, texCoord).xyz;
+            #endif
             known = true;
         }
         toLight /= gap;
         float cosine = dot(normal, toLight);
+        // Facing the light, and its share of the light, by the normal the surface is shaded with where there is one: the
+        // face from the depths wavers from frame to frame as TAA shifts the pixels, and at a slant it even turns from the
+        // light at a pixel here and there; with the lamp nearly all the light, that shimmered over whole walls. The face
+        // still places the maps' reading, below.
+        #ifdef SURFACE
+            if (dot(smoothed, smoothed) > 0.25) {
+                cosine = dot(smoothed, mat3(m_View) * toLight);
+            }
+        #endif
         if (cosine <= 0.0) {
             continue;
         }

@@ -11,7 +11,9 @@ varying vec2 texCoord;
 
 // Ground truth ambient occlusion, Jimenez et al. 2016: for a few slices of the view through the pixel, the highest horizon
 // each side finds, and the cosine-weighted share of the hemisphere in between, worked out in closed form.
-const int SLICES = 2;
+// Four, not two: with two, the ground round thin grass found a blade in one frame's directions and none in the next, a
+// grain the 5x5 and TAA could not hold still (the main part of what flickered in a forest standing still).
+const int SLICES = 4;
 const int STEPS = 5;
 const float PI = 3.14159265;
 const float HALF_PI = 1.57079633;
