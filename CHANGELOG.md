@@ -71,7 +71,8 @@ there, and a walk does not carry on for a moment once he is back. Nothing to cha
 A window drawing slower than the world steps, or held up for a moment, no longer loses the moments of the frames it did
 not draw (a death, a shot, a sound): `DukeGame.takeSnapshot()` is the latest frame with the events of every frame since
 the last call, each once, and the 3D window reads through it; a frame drawn again before the world has made another no
-longer plays its sounds twice. `getSnapshot()` is as it was. Nothing to change; a game that draws its own window and
+longer plays its sounds twice. Up to 256 frames are kept for it (8 s of world, 1 s at rate 8); a window held up
+longer loses the oldest, and the log says how many once it reads again. `getSnapshot()` is as it was. Nothing to change; a game that draws its own window and
 plays `events()` may read through `takeSnapshot()` too.
 
 One connection that is not a guest no longer ends a lobby: a host lets go of a connection that says something other than

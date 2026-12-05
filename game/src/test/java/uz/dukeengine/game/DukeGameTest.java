@@ -243,6 +243,44 @@ class DukeGameTest {
         assertTrue(taken == game.takeSnapshot(), "nothing new: the same frame, its moments not told again");
     }
 
+    /** A window that stalls past the frames kept for it is told, once it reads again, how many frames' moments it lost. */
+    @Test
+    void aWindowTooFarBehindIsToldOnceWhatItLost() {
+        var game = DukeGame.create("test").loadUnits(uz.dukeengine.rts.RtsFlavour.STARTER_UNITS);
+        game.addPlayer("You", Colour.BLUE);
+        game.onTick(g -> g.getLogic().post(new uz.dukeengine.core.event.SoundPlayed(g.getLogic().getFrame(), "tick",
+                null, null, 0)));
+        var said = new java.util.ArrayList<String>();
+        var log = java.util.logging.Logger.getLogger(MatchClient.class.getName());
+        var ear = new java.util.logging.Handler() {
+            @Override
+            public void publish(java.util.logging.LogRecord record) {
+                said.add(record.getMessage());
+            }
+
+            @Override
+            public void flush() {
+            }
+
+            @Override
+            public void close() {
+            }
+        };
+        log.addHandler(ear);
+        try {
+            game.runHeadless(1);
+            game.takeSnapshot(); // the window opens
+
+            game.runHeadless(300); // and stalls
+            assertEquals(256, game.takeSnapshot().events().size(), "the newest 256 frames' moments kept");
+            game.runHeadless(3);
+            assertEquals(1, said.size(), "said once: " + said);
+            assertTrue(said.getFirst().contains("44 frames"), said.getFirst());
+        } finally {
+            log.removeHandler(ear);
+        }
+    }
+
     /** A throw as the game is being stopped is said in the log, and is no failure of a game that was asked to end. */
     @Test
     void aThrowWhileStoppingIsLoggedNotAFailure() throws InterruptedException {

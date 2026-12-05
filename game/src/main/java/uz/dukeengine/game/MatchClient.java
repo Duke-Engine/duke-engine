@@ -23,6 +23,9 @@ import uz.dukeengine.core.view.WorldSnapshot;
  */
 final class MatchClient extends GameClient {
 
+    private static final java.util.logging.Logger LOG =
+            java.util.logging.Logger.getLogger(MatchClient.class.getName());
+
     /** The viewer of a machine that watches: every object, every moment, through nobody's fog. */
     static final int EVERYONE = Integer.MAX_VALUE;
 
@@ -190,6 +193,8 @@ final class MatchClient extends GameClient {
     private volatile boolean taken;
     /** What the reader was last given: the reader's thread only. */
     private WorldSnapshot lastTaken;
+    /** Frames whose moments a stalled window has lost so far, said once it reads again: the world's thread only. */
+    private int lost;
 
     /**
      * The latest frame, its events and unseen events every one since the last call — each told once, however much
@@ -333,8 +338,18 @@ final class MatchClient extends GameClient {
                 hidden,
                 streams);
         if (taken) {
-            while (!untaken.offer(made)) {
-                untaken.poll(); // shortcut: a window this far behind loses its oldest moments; fine at 6 s of frames
+            if (untaken.offer(made)) {
+                if (lost > 0) {
+                    int many = lost;
+                    LOG.warning(() -> "the window fell " + many + " frames past the 256 it may lag;"
+                            + " their moments (sounds, effects) were not told");
+                    lost = 0;
+                }
+            } else {
+                // shortcut: 256 frames is 8 s of world, 1 s at rate 8; a window stalled longer loses the oldest moments
+                untaken.poll();
+                untaken.offer(made);
+                lost++;
             }
         }
         snapshot = made; // after the queue: a reader that sees it finds its events there
