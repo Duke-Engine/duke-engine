@@ -1,17 +1,20 @@
 #import "Common/ShaderLib/GLSLCompat.glsllib"
 
-// GLRenderer binds each outFragData[i] to colour target i; the compat library's outFragColor stays unused.
+// GLRenderer binds each outFragData[i] to colour target i; the compat library's outFragColor stays unused. The view's own
+// buffer has four targets and drops the fifth, the emission: only VolumeCapture keeps it.
 #if __VERSION__ >= 130
-  out vec4 outFragData[4];
+  out vec4 outFragData[5];
   #define OUT_SURFACE outFragData[0]
   #define OUT_MOTION outFragData[1]
   #define OUT_REFLECT outFragData[2]
   #define OUT_ALBEDO outFragData[3]
+  #define OUT_EMISSIVE outFragData[4]
 #else
   #define OUT_SURFACE gl_FragData[0]
   #define OUT_MOTION gl_FragData[1]
   #define OUT_REFLECT gl_FragData[2]
   #define OUT_ALBEDO gl_FragData[3]
+  #define OUT_EMISSIVE gl_FragData[4]
 #endif
 
 uniform float m_Roughness;
@@ -32,6 +35,16 @@ uniform float m_Roughness;
   #ifdef METALLICMAP
     uniform sampler2D m_MetallicMap;
   #endif
+#endif
+#ifdef EMISSIVE
+  uniform vec4 m_Emissive;
+#endif
+#ifdef EMISSIVEMAP
+  uniform sampler2D m_EmissiveMap;
+#endif
+#if defined(EMISSIVE) || defined(EMISSIVEMAP)
+  uniform float m_EmissivePower;
+  uniform float m_EmissiveIntensity;
 #endif
 #ifdef NORMALMAP
   uniform sampler2D m_NormalMap;
@@ -118,6 +131,7 @@ void main() {
     OUT_SURFACE = vec4(normal, roughness);
     OUT_REFLECT = vec4(0.0);
     OUT_ALBEDO = vec4(0.0);
+    OUT_EMISSIVE = vec4(0.0);
     #ifdef PBR_SURFACE
         // What PBRLighting takes as fZero. shortcut: vertex colour does not tint it, give it a varying when a metal is painted by vertices.
         vec3 fZero;
@@ -162,6 +176,18 @@ void main() {
             diffuse *= 1.0 - metallic;
         #endif
         OUT_ALBEDO = vec4(clamp(diffuse, 0.0, 1.0), 1.0);
+        // What PBRLighting adds to its colour, its own strength and all. shortcut: a parallax map's offset is not followed here either.
+        #if defined(EMISSIVE) || defined(EMISSIVEMAP)
+            #ifdef EMISSIVEMAP
+                vec4 emissive = texture2D(m_EmissiveMap, texCoord);
+                #ifdef EMISSIVE
+                    emissive *= m_Emissive;
+                #endif
+            #else
+                vec4 emissive = m_Emissive;
+            #endif
+            OUT_EMISSIVE = vec4(emissive.rgb * pow(emissive.a, m_EmissivePower) * m_EmissiveIntensity, 1.0);
+        #endif
     #endif
     // b: 1 where this is the back of a face, which VolumeCapture counts to tell a probe standing inside a wall; the view's own target holds rg only.
     OUT_MOTION = vec4((vClip.xy / vClip.w - vPreviousClip.xy / max(vPreviousClip.w, 1e-4)) * 0.5, gl_FrontFacing ? 0.0 : 1.0, 1.0);

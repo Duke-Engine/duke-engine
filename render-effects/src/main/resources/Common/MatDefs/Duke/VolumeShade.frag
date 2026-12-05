@@ -14,6 +14,7 @@ uniform int m_FaceSize;
 uniform sampler2D m_Surface;
 uniform sampler2D m_Marks;
 uniform sampler2D m_Albedo;
+uniform sampler2D m_Emissive;
 uniform sampler2D m_Depth;
 uniform vec3 m_Probes[BATCH];
 uniform vec2 m_NearFar;
@@ -115,5 +116,5 @@ void main() {
     }
     // PBRLighting's lights are irradiance over pi already; the volume's is irradiance.
     vec3 bounce = volumeIrradiance(m_Atlas, m_VolumeOrigin, m_VolumeSpacing, m_VolumeCounts, m_VolumeFirst, point, normal).rgb / PI;
-    gl_FragColor = vec4(diffuse * (light + bounce), 0.5);
+    gl_FragColor = vec4(diffuse * (light + bounce) + texelFetch(m_Emissive, pixel, 0).rgb, 0.5);
 }

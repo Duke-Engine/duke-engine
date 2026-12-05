@@ -60,7 +60,10 @@ import java.util.logging.Logger;
  * <p>On the render thread, outside a view's drawing, as {@link LocalProbes#bake}; whatever it changes of the render
  * manager is put back.
  *
- * <p>shortcut: what PBRLighting does not draw is grey, emissive surfaces send nothing, water
+ * <p>A surface glows into the capture as it does in the picture, if its material's {@code SceneBuffers} technique writes its
+ * emission (PBRLighting's Emissive and EmissiveMap, a game's own glow material).
+ *
+ * <p>shortcut: what PBRLighting does not draw is grey and glows not at all (Unshaded lamps and screens too), water
  * and other Translucent solids are not seen, and the back of a double-sided face counts as a back face; give the capture
  * those when a scene measures wrong by them. shortcut: lights other than the sun cast no shadow, and the 16 nearest that
  * reach a batch are taken; shadow them from their own maps when lamps light through walls.
@@ -137,6 +140,7 @@ public final class VolumeCapture {
         var normals = target(width, height, Format.RGBA16F);
         var marks = target(width, height, Format.RGBA8);
         var albedo = target(width, height, Format.RGBA8);
+        var emissive = target(width, height, Format.RGBA16F);
         surfaces = new FrameBuffer(width, height, 1);
         surfaces.setName("VolumeCapture surfaces");
         surfaces.setMultiTarget(true);
@@ -146,6 +150,8 @@ public final class VolumeCapture {
         // SceneBuffers' reflectance, which nothing here reads.
         surfaces.addColorTarget(FrameBufferTarget.newTarget(target(width, height, Format.RGBA8)));
         surfaces.addColorTarget(FrameBufferTarget.newTarget(albedo));
+        // What a surface glows with, in HDR: the fifth output only this capture keeps.
+        surfaces.addColorTarget(FrameBufferTarget.newTarget(emissive));
         var light = target(width, height, Format.RGBA16F);
         radiance = new FrameBuffer(width, height, 1);
         radiance.setName("VolumeCapture radiance");
@@ -160,6 +166,7 @@ public final class VolumeCapture {
         shade.setTexture("Surface", normals);
         shade.setTexture("Marks", marks);
         shade.setTexture("Albedo", albedo);
+        shade.setTexture("Emissive", emissive);
         shade.setTexture("Depth", depth);
         shade.setTexture("SunMap", sunMap);
         project.setInt("FaceSize", faceSize);
