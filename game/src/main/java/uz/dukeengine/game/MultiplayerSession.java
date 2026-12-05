@@ -60,6 +60,12 @@ public final class MultiplayerSession implements AutoCloseable {
     /** Input latency in logic frames (3 = 100ms at 30Hz) that hides network lag. */
     static final int FRAME_DELAY = 3;
 
+    private static final java.util.logging.Logger LOG =
+            java.util.logging.Logger.getLogger(MultiplayerSession.class.getName());
+
+    /** How long a connection may take to say its first line, over a channel the game opened. */
+    static final int HELLO_MILLIS = 5000;
+
     /** How long the peers look for one another after the relay has gone before the game is over. */
     private static final int REJOIN_MILLIS = 5000;
 
@@ -203,25 +209,27 @@ public final class MultiplayerSession implements AutoCloseable {
             int index = HOST_PLAYER_INDEX + 1;
             while (index <= playerCount) {
                 var socket = server.accept();
-                String hello;
                 try {
                     socket.setSoTimeout(millis);
-                    hello = readLine(socket);
+                    var hello = readLine(socket);
                     socket.setSoTimeout(0);
-                } catch (java.net.SocketTimeoutException silent) {
-                    closeQuietly(socket); // said nothing in time: its seat is kept for the next to come
+                    if (hello == null || !hello.startsWith("DUKE-JOIN")) {
+                        throw new IOException("not a guest's hello: " + hello);
+                    }
+                    var said = hello.trim().split("\\s+");
+                    if (said.length > 1) {
+                        listening.put(index, new InetSocketAddress(socket.getInetAddress(),
+                                Integer.parseInt(said[1])));
+                    }
+                    write(socket, welcome(index, playerCount, spec));
+                } catch (IOException | RuntimeException stranger) {
+                    // Silent, a stranger, or gone at once: let go, its seat kept for the next to come — the guests
+                    // already seated are not one connection's to send home.
+                    LOG.info(() -> "let go of a connection from " + socket.getRemoteSocketAddress() + ": " + stranger);
+                    listening.remove(index);
+                    closeQuietly(socket);
                     continue;
                 }
-                if (hello == null || !hello.startsWith("DUKE-JOIN")) {
-                    socket.close();
-                    throw new IOException("unexpected handshake from guest: " + hello);
-                }
-                var said = hello.trim().split("\\s+");
-                if (said.length > 1) {
-                    listening.put(index, new InetSocketAddress(socket.getInetAddress(),
-                            Integer.parseInt(said[1])));
-                }
-                write(socket, welcome(index, playerCount, spec));
                 guests.put(index, socket);
                 if (onGuestJoined != null) {
                     onGuestJoined.accept(guests.size());
@@ -275,10 +283,12 @@ public final class MultiplayerSession implements AutoCloseable {
         try {
             for (int index = HOST_PLAYER_INDEX + 1; index <= playerCount; index++) {
                 var channel = guests.next();
-                var hello = channel.receive();
+                var hello = helloOf(channel);
                 if (hello == null || !hello.startsWith("DUKE-JOIN")) {
-                    channel.close();
-                    throw new IOException("unexpected handshake from guest: " + hello);
+                    LOG.info(() -> "let go of a channel that said " + hello);
+                    channel.close(); // its seat kept for the next to come
+                    index--;
+                    continue;
                 }
                 channel.send(welcome(index, playerCount, spec));
                 joined.put(index, channel);
@@ -331,6 +341,22 @@ public final class MultiplayerSession implements AutoCloseable {
                 Integer.parseInt(parts[1]), Integer.parseInt(parts[2]), false, Map.of(), null);
         session.scenarioSpec = specOf(parts);
         return session;
+    }
+
+    /**
+     * The first line on {@code channel}, or null where none came within {@link #HELLO_MILLIS} — the channel closed
+     * then, so one connection that says nothing holds up neither the lobby nor whoever closes it.
+     */
+    static String helloOf(uz.dukeengine.core.network.LineChannel channel) {
+        var answer = new java.util.concurrent.atomic.AtomicInteger(); // 0 waiting, 1 answered, 2 too late
+        java.util.concurrent.CompletableFuture.delayedExecutor(HELLO_MILLIS, java.util.concurrent.TimeUnit.MILLISECONDS)
+                .execute(() -> {
+                    if (answer.compareAndSet(0, 2)) {
+                        channel.close();
+                    }
+                });
+        var hello = channel.receive();
+        return answer.compareAndSet(0, 1) ? hello : null;
     }
 
     /** The host's welcome to the guest in seat {@code index}: its seat, the players, and the settings encoded. */

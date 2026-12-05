@@ -80,8 +80,12 @@ public final class MultiplayerRelay implements AutoCloseable {
      *
      * @return the seat given, or -1 where it was refused
      */
-    public synchronized int admit(LineChannel channel) throws IOException {
-        var hello = channel.receive();
+    public int admit(LineChannel channel) throws IOException {
+        var hello = MultiplayerSession.helloOf(channel); // not under the lock: one silent channel holds up nobody
+        return seat(channel, hello);
+    }
+
+    private synchronized int seat(LineChannel channel, String hello) {
         if (started || hello == null || !hello.startsWith("DUKE-JOIN")) {
             channel.send(REFUSED + (started ? " started" : ""));
             channel.close();

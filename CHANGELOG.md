@@ -68,6 +68,12 @@ the last call, each once, and the 3D window reads through it; a frame drawn agai
 longer plays its sounds twice. `getSnapshot()` is as it was. Nothing to change; a game that draws its own window and
 plays `events()` may read through `takeSnapshot()` too.
 
+One connection that is not a guest no longer ends a lobby: a host lets go of a connection that says something other than
+`DUKE-JOIN`, names no port it can use, or is gone at once, and keeps its seat for the next, rather than sending every
+seated guest home with an exception. Over channels the game opens (`host(Guests, …)`) and at a relay
+(`MultiplayerRelay.admit`) a channel that says nothing for 5 s is let go the same way, and the relay's `close()` no longer
+waits on one. Nothing to change.
+
 ## 0.10.1
 
 A thread that ever loaded through an asset manager no longer keeps it alive: the per-thread loaders and locators are
