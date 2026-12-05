@@ -78,6 +78,21 @@ public final class TaaFilter extends Filter {
         return 0;
     }
 
+    /**
+     * Whether the frame being drawn has no history ({@link #cut}, the first frame, a resize), as this chain's TAA says if it
+     * has one on: the passes that keep their own history take the new frame whole on it too. Asked before the frame is drawn.
+     */
+    static boolean cutting(FilterPostProcessor chain) {
+        if (chain != null) {
+            for (var it = chain.getFilterIterator(); it.hasNext();) {
+                if (it.next() instanceof TaaFilter taa && taa.isEnabled()) {
+                    return taa.cut;
+                }
+            }
+        }
+        return false;
+    }
+
     /** The RGBA16F the picture is summed in, where the chain's own may be a packed 32 bit one that would hold a rounding. */
     @Override
     protected Format getDefaultPassTextureFormat() {

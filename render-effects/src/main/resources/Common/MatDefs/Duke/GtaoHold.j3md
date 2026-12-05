@@ -8,6 +8,8 @@ MaterialDef GtaoHold {
         Texture2D Raw
         Texture2D History
         Texture2D Velocity
+        // 1 on the frame after a cut (TaaFilter.cut): the history is the old view's and none of it is kept.
+        Float Fresh
     }
 
     Technique {
