@@ -20,6 +20,10 @@ normals rather than from the depth's: those waver a little each frame as TAA shi
 nearly all the light, whole walls shimmered with it (a held view of a lamp-lit stairwell: a mean change of 1.44 a frame,
 now 0.12). Nothing to change.
 
+The light SSGI bounces off a wall fades over a quarter second once the wall turns out of view, rather than going out in
+one frame: a ray off the screen brings nothing, and the history's clip put the whole face's bounce out at once (turning
+by a stairwell's corner: 9 frames that popped, now none but a corner leaving the picture). Nothing to change.
+
 The simulation's thread no longer spins a whole core between frames: `GameEngine` parks for all but the last
 millisecond of each wait (a capped loop's thread at 4% of a core, was 99%), at the same pace. Nothing to change.
 

@@ -30,6 +30,10 @@ const float GAMMA = 3.0;
 const float SAME_SURFACE = 0.05;
 // Frames of a young sum that take this frame's 5x5 for the pixel's own two rays.
 const float YOUNG = 9.0;
+// The most of the sum the clip may take away in one frame. A ray that leaves the picture brings nothing, so when the wall a
+// face's bounce comes from turns out of view, every ray of the 5x5 is dark at once, its spread is none, and the clip alone
+// would put the bounce out in one frame: a step over the whole face. So it fades, by this share a frame, over a quarter second.
+const float FALL = 0.12;
 
 void main() {
     ivec2 cell = ivec2(gl_FragCoord.xy);
@@ -74,7 +78,7 @@ void main() {
     // A young sum is an even mean of the frames it holds, not a slow blend that keeps its first noisy frame for long.
     float frames = min(held + 1.0, 1.0 / NEW);
     vec3 fresh = mix(mean, raw.rgb, clamp((frames - 1.0) / (YOUNG - 1.0), 0.0, 1.0));
-    vec3 kept = clamp(history.rgb, mean - GAMMA * deviation, mean + GAMMA * deviation);
+    vec3 kept = max(clamp(history.rgb, mean - GAMMA * deviation, mean + GAMMA * deviation), history.rgb * (1.0 - FALL));
     OUT_SUM = vec4(mix(kept, fresh, 1.0 / frames), raw.a);
     OUT_COUNT = vec4(frames);
 }
