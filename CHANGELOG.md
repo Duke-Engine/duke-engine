@@ -28,7 +28,8 @@ A crease's ambient occlusion no longer pales as the camera turns it to the scree
 edge rather than leaving out what lies past it, near the edge it keeps the visibility of the last frames (a new pass,
 over the scene buffers' motion) and fades to the new one the less of its search the screen holds, and its cap of 192
 pixels is in pixels at the middle of the picture, so a crease is searched as far in the world wherever it is on the
-screen (a room's corner turning out of view: its wall's light swung by 20 of 255, now 4). Nothing to change.
+screen (a room's corner turning out of view: its wall's light swung by 20 of 255, now 4). Those last frames are dropped
+on `TaaFilter.cut()`, as TAA's own are. Nothing to change.
 
 The simulation's thread no longer spins a whole core between frames: `GameEngine` parks for all but the last
 millisecond of each wait (a capped loop's thread at 4% of a core, was 99%), at the same pace. Nothing to change.

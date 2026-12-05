@@ -3,6 +3,7 @@
 uniform sampler2D m_Raw;
 uniform sampler2D m_History;
 uniform sampler2D m_Velocity;
+uniform float m_Fresh;
 
 varying vec2 texCoord;
 
@@ -21,7 +22,7 @@ void main() {
     vec2 before = texCoord - texelFetch(m_Velocity, cell, 0).rg;
     vec4 history = texture2D(m_History, before);
     // Fresh targets hold whatever was in memory, NaN too, which fails every comparison: none of it is trusted.
-    bool trusted = raw.g > 0.0 && history.g > 0.0 && history.r >= 0.0 && all(greaterThan(before, vec2(0.0))) && all(lessThan(before, vec2(1.0)))
+    bool trusted = m_Fresh < 0.5 && raw.g > 0.0 && history.g > 0.0 && history.r >= 0.0 && all(greaterThan(before, vec2(0.0))) && all(lessThan(before, vec2(1.0)))
             && abs(history.g - raw.g) < SAME_SURFACE * raw.g;
     float onScreen = raw.b;
     float share = trusted ? mix(NONE, WHOLE, onScreen * onScreen * onScreen * onScreen) : 1.0;

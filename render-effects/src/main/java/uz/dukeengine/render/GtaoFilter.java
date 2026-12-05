@@ -109,6 +109,8 @@ public final class GtaoFilter extends Filter {
         frame ^= 1;
         material.setTexture("Occlusion", held[frame].getRenderedTexture());
         drawing = List.of(trace, held[frame]);
+        // A jump of the camera, or another picture: where depth happens to match, the old view's occlusion is not this one's.
+        held[frame].getPassMaterial().setFloat("Fresh", TaaFilter.cutting(processor) ? 1f : 0f);
         var projection = view.getCamera().getProjectionMatrix();
         occlusion.setInt("Frame", TaaFilter.turn(processor));
         occlusion.setMatrix4("ProjectionInverse", projection.invert(inverse));
