@@ -9,6 +9,9 @@ const float VOLUME_A0 = 3.14159265;
 const float VOLUME_A1 = 2.0943951;
 const float VOLUME_NORMAL_BIAS = 0.25;
 const float VOLUME_WRAP = 0.1;
+// The share of a point the finer volumes must hold for the coarser ones not to be read: a shown probe's weight eases to
+// 1 in half floats and stops a hair short, which had every pixel read all four volumes (lobby 3 ms a frame).
+const float VOLUME_ENOUGH = 0.95;
 
 // The atlas texel of coefficient 0 of the probe at lattice cell (i, j, k) of a volume whose first probe is world cell
 // `first` (VolumeGrid.texel).
@@ -78,6 +81,30 @@ uniform vec3 g_VolumeFadeHigh[4];
 uniform bool g_VolumesLit;
 // The picture shows the volumes' diffuse light alone, as a white surface would have it.
 uniform bool g_VolumeShow;
+// The scene's depth as SceneBuffers drew it before this pass, and the camera's near and far; far 0 where there is none to
+// trust (no buffers, a parallel camera, water in the view, which the buffers hold as a solid the picture does not).
+uniform sampler2D g_VolumeDepth;
+uniform vec2 g_VolumeNearFar;
+
+// Whether this fragment stands well behind what the scene buffers saw at its pixel: a later draw covers it, and its
+// lookups would be spent for nothing (the opaque bucket is sorted by material first, so much is drawn and covered).
+bool volumeCovered() {
+    float near = g_VolumeNearFar.x;
+    float far = g_VolumeNearFar.y;
+    if (far <= 0.0) {
+        return false;
+    }
+    ivec2 pixel = ivec2(gl_FragCoord.xy);
+    ivec2 size = textureSize(g_VolumeDepth, 0);
+    if (pixel.x >= size.x || pixel.y >= size.y) {
+        return false;
+    }
+    float scene = texelFetch(g_VolumeDepth, pixel, 0).r;
+    // Distances along the view: the two passes' depths of one surface differ in their last bits, so only a clear gap counts.
+    float seen = near * far / (far - scene * (far - near));
+    float here = near * far / (far - gl_FragCoord.z * (far - near));
+    return scene < 1.0 && here > seen * 1.02 + 0.05;
+}
 
 // How much of a point a volume v takes: all of it inside its fade box, falling to nothing across the cell beyond.
 float volumeFade(int v, vec3 point, vec3 surface) {
@@ -102,21 +129,21 @@ vec4 volumeAdd(vec4 sum, sampler2D atlas, int v, vec3 point, vec3 surface, vec3 
 // light the rest.
 vec4 volumesIrradiance(vec3 point, vec3 surface, vec3 normal) {
     vec4 sum = vec4(0.0);
-    if (!g_VolumesLit) {
+    if (!g_VolumesLit || volumeCovered()) {
         return sum;
     }
     if (g_VolumeCount > 0) {
         sum = volumeAdd(sum, g_VolumeAtlas0, 0, point, surface, normal);
     }
-    if (g_VolumeCount > 1 && sum.a < 1.0) {
+    if (g_VolumeCount > 1 && sum.a < VOLUME_ENOUGH) {
         sum = volumeAdd(sum, g_VolumeAtlas1, 1, point, surface, normal);
     }
-    if (g_VolumeCount > 2 && sum.a < 1.0) {
+    if (g_VolumeCount > 2 && sum.a < VOLUME_ENOUGH) {
         sum = volumeAdd(sum, g_VolumeAtlas2, 2, point, surface, normal);
     }
-    if (g_VolumeCount > 3 && sum.a < 1.0) {
+    if (g_VolumeCount > 3 && sum.a < VOLUME_ENOUGH) {
         sum = volumeAdd(sum, g_VolumeAtlas3, 3, point, surface, normal);
     }
-    return sum;
+    return sum.a >= VOLUME_ENOUGH ? vec4(sum.rgb / sum.a, 1.0) : sum;
 }
 #endif

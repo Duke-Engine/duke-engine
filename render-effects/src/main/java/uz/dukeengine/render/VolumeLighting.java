@@ -3,7 +3,9 @@ package uz.dukeengine.render;
 import com.jme3.asset.AssetManager;
 import com.jme3.light.IrradianceVolumes;
 import com.jme3.material.Material;
+import com.jme3.material.RenderState;
 import com.jme3.math.FastMath;
+import com.jme3.math.Vector2f;
 import com.jme3.math.Vector3f;
 import com.jme3.math.Vector4f;
 import com.jme3.post.SceneProcessor;
@@ -14,11 +16,13 @@ import com.jme3.renderer.RenderManager;
 import com.jme3.renderer.Renderer;
 import com.jme3.renderer.TextureUnitException;
 import com.jme3.renderer.ViewPort;
+import com.jme3.renderer.queue.GeometryList;
 import com.jme3.renderer.queue.RenderQueue;
 import com.jme3.scene.Node;
 import com.jme3.shader.Shader;
 import com.jme3.shader.VarType;
 import com.jme3.texture.FrameBuffer;
+import com.jme3.texture.Texture2D;
 import com.jme3.ui.Picture;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -77,6 +81,8 @@ public final class VolumeLighting implements SceneProcessor, IrradianceVolumes {
     private List<Vector3f[]> sunless = List.of();
     private boolean outdoors;
     private boolean showLightOnly;
+    /** The camera's near and far for g_VolumeNearFar, far 0 when the scene buffers' depth is not to be trusted this frame. */
+    private final Vector2f nearFar = new Vector2f();
     private RenderManager renderManager;
     private ViewPort viewPort;
     private Camera camera;
@@ -299,6 +305,33 @@ public final class VolumeLighting implements SceneProcessor, IrradianceVolumes {
 
     @Override
     public void postQueue(RenderQueue rq) {
+        var eye = viewPort.getCamera();
+        boolean trusted = !eye.isParallelProjection() && !solidTranslucent(rq.getList(RenderQueue.Bucket.Translucent)) && depth() != null;
+        nearFar.set(eye.getFrustumNear(), trusted ? eye.getFrustumFar() : 0f);
+    }
+
+    /**
+     * Whether the Translucent bucket holds water: a solid the scene buffers draw into their depth (SceneBuffers.prepare) but
+     * the picture draws over itself later, so that what is under it is seen, not covered.
+     */
+    private static boolean solidTranslucent(GeometryList list) {
+        for (int i = 0; i < list.size(); i++) {
+            var state = list.get(i).getMaterial().getAdditionalRenderState();
+            if (state.getBlendMode() == RenderState.BlendMode.Off && state.isDepthWrite()) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** The view's scene depth, where some filter has asked for the scene buffers. */
+    private Texture2D depth() {
+        for (var processor : viewPort.getProcessors()) {
+            if (processor instanceof SceneBuffers buffers) {
+                return buffers.depth();
+            }
+        }
+        return null;
     }
 
     @Override
@@ -331,9 +364,13 @@ public final class VolumeLighting implements SceneProcessor, IrradianceVolumes {
 
     @Override
     public int bind(Renderer renderer, Shader shader, int unit) {
+        var depth = nearFar.y > 0f ? depth() : null;
         try {
             for (int v = 0; v < read.size(); v++) {
                 renderer.setTexture(unit + v, read.get(v).shown().getColorTarget().getTexture());
+            }
+            if (depth != null) {
+                renderer.setTexture(unit + read.size(), depth);
             }
         } catch (TextureUnitException e) {
             throw new IllegalStateException("no texture units left for the irradiance volumes from " + unit, e);
@@ -349,6 +386,9 @@ public final class VolumeLighting implements SceneProcessor, IrradianceVolumes {
         shader.getUniform("g_VolumeFadeLow").setValue(VarType.Vector3Array, fadeLows);
         shader.getUniform("g_VolumeFadeHigh").setValue(VarType.Vector3Array, fadeHighs);
         shader.getUniform("g_VolumeShow").setValue(VarType.Boolean, showLightOnly);
-        return unit + read.size();
+        shader.getUniform("g_VolumeNearFar").setValue(VarType.Vector2, depth != null ? nearFar : Vector2f.ZERO);
+        // Unbound, it points at the first atlas, a sampler of the same kind.
+        shader.getUniform("g_VolumeDepth").setValue(VarType.Int, unit + (depth != null ? read.size() : 0));
+        return unit + read.size() + (depth != null ? 1 : 0);
     }
 }
