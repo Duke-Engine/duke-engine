@@ -42,6 +42,11 @@ Who has gone silent, and how long to look for a relay found again, are measured 
 (`System.nanoTime`), not the wall clock: a machine's clock set back or on in the middle of a game no longer takes out
 every player at once, or nobody for an hour. Nothing to change.
 
+A line break in an aside, or in what a game's `PacketCodec` writes, throws `IllegalArgumentException` where it is
+sent, rather than ending the link on the other side without a word; a line a reader cannot read is logged as it ends the
+link, and an `onAside` listener that throws is logged and no longer ends it. A game whose codec could write a line break
+(free text in a command) escapes it.
+
 ## 0.10.1
 
 A thread that ever loaded through an asset manager no longer keeps it alive: the per-thread loaders and locators are

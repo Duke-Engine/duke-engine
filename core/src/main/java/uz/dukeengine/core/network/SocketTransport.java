@@ -8,6 +8,8 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 import java.util.function.IntConsumer;
+import java.util.logging.Level;
+import java.util.logging.Logger;
 
 /**
  * A {@link Transport} over a single connection — the guest's end of a
@@ -25,6 +27,8 @@ import java.util.function.IntConsumer;
  * the game thread.
  */
 public final class SocketTransport implements Transport, AutoCloseable {
+
+    private static final Logger LOG = Logger.getLogger(SocketTransport.class.getName());
 
     /** The index reported when this link drops; a guest's only link is the host. */
     private final int peerIndex;
@@ -156,13 +160,14 @@ public final class SocketTransport implements Transport, AutoCloseable {
             while (running && (line = channel.receive()) != null) {
                 if (NetFraming.isAside(line)) {
                     var aside = NetFraming.asideOf(line);
-                    asides.forEach(listener -> listener.accept(aside.sender(), aside.text()));
+                    NetFraming.tellAside(asides, aside.sender(), aside.text());
                 } else {
                     inbox.add(NetFraming.decode(line, codec));
                 }
             }
         } catch (RuntimeException unreadable) {
             // a line nobody can read: without its end told, the game would wait on this link for good
+            LOG.log(Level.WARNING, "a line nobody can read from player " + peerIndex + "; the link is ended", unreadable);
         }
         linkEnded = true; // closed or errored: the end of the link, reported after its last message
     }

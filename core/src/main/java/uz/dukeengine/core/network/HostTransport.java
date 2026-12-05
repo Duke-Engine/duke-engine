@@ -10,6 +10,7 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 import java.util.function.IntConsumer;
+import java.util.logging.Level;
 import java.util.logging.Logger;
 
 /**
@@ -217,6 +218,7 @@ public final class HostTransport implements Transport, AutoCloseable {
             }
         } catch (RuntimeException unreadable) {
             // a line nobody can read: without its end told, the game would wait on this guest for good
+            LOG.log(Level.WARNING, "a line nobody can read from guest " + link.playerIndex + "; let go", unreadable);
         }
         inbox.add(new Arrival(link.playerIndex, null)); // the end of the link is the news
     }
@@ -248,7 +250,7 @@ public final class HostTransport implements Transport, AutoCloseable {
                 writeLine(link, line);
             }
         }
-        asides.forEach(listener -> listener.accept(from.playerIndex, text));
+        NetFraming.tellAside(asides, from.playerIndex, text);
     }
 
     @Override

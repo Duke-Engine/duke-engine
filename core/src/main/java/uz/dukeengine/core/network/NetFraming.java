@@ -42,8 +42,9 @@ public final class NetFraming {
     public record Aside(int sender, String text) {
     }
 
+    /** @throws IllegalArgumentException if {@code text} breaks the line, which would end the link it is sent on */
     public static String aside(int sender, String text) {
-        return ASIDE + " " + sender + " " + text;
+        return ASIDE + " " + sender + " " + oneLine(text, "an aside");
     }
 
     public static boolean isAside(String line) {
@@ -61,7 +62,7 @@ public final class NetFraming {
 
     public static String encode(NetMessage message, PacketCodec codec) {
         return switch (message) {
-            case CommandPacket packet -> COMMANDS + " " + codec.encode(packet);
+            case CommandPacket packet -> COMMANDS + " " + oneLine(codec.encode(packet), "the game's PacketCodec");
             case PeerLeft left -> LEFT + " " + left.playerIndex() + " " + left.fromFrame();
             case FrameChecksum sum ->
                     CHECKSUM + " " + sum.playerIndex() + " " + sum.frame() + " " + sum.checksum();
@@ -74,6 +75,17 @@ public final class NetFraming {
                     + " " + java.net.URLEncoder.encode(line.text(), java.nio.charset.StandardCharsets.UTF_8);
             case Resent resent -> RESENT + " " + resent.playerIndex();
         };
+    }
+
+    /**
+     * The text, if it is one line: a break read as the end of a line on the other side makes the rest a message
+     * nobody can read, and the link is ended over it, far from the cause.
+     */
+    private static String oneLine(String text, String from) {
+        if (text.indexOf('\n') >= 0 || text.indexOf('\r') >= 0) {
+            throw new IllegalArgumentException(from + " gave a line break, which would end the link: " + text);
+        }
+        return text;
     }
 
     public static NetMessage decode(String line, PacketCodec codec) {
@@ -129,5 +141,17 @@ public final class NetFraming {
             throw new IllegalArgumentException("malformed " + what + " message: " + body);
         }
         return parts;
+    }
+
+    /** Each listener told an aside, on a reader's thread: one that throws is logged, and neither ends the link. */
+    static void tellAside(Iterable<java.util.function.BiConsumer<Integer, String>> listeners, int sender, String text) {
+        for (var listener : listeners) {
+            try {
+                listener.accept(sender, text);
+            } catch (RuntimeException e) {
+                java.util.logging.Logger.getLogger(NetFraming.class.getName())
+                        .log(java.util.logging.Level.WARNING, "an aside's listener threw", e);
+            }
+        }
     }
 }
