@@ -340,6 +340,8 @@ MaterialDef PBR Lighting {
             SPECGLOSSPIPELINE : UseSpecGloss
             USE_PACKED_SG: SpecularGlossinessMap
             GLOSSINESSMAP : GlossinessMap
+            EMISSIVEMAP : EmissiveMap
+            EMISSIVE : Emissive
             DISCARD_ALPHA : AlphaDiscardThreshold
             VERTEX_COLOR : UseVertexColor
             NUM_BONES : NumberOfBones

@@ -142,4 +142,12 @@ class SceneBuffersTest {
         assertNotNull(new Material(ASSETS, "Common/MatDefs/Light/PBRLighting.j3md").getMaterialDef()
                 .getTechniqueDefs("SceneBuffers"));
     }
+
+    @Test
+    void thePhysicalTechniqueSeesTheGlowTheMainOneDraws() {
+        var technique = new Material(ASSETS, "Common/MatDefs/Light/PBRLighting.j3md").getMaterialDef()
+                .getTechniqueDefs("SceneBuffers").get(0);
+        assertEquals("EMISSIVE", technique.getShaderParamDefine("Emissive"));
+        assertEquals("EMISSIVEMAP", technique.getShaderParamDefine("EmissiveMap"));
+    }
 }

@@ -8,6 +8,8 @@ MaterialDef Volume Shade {
         Texture2D Surface
         Texture2D Marks
         Texture2D Albedo
+        // What the surface glows with, added to the light it sends back.
+        Texture2D Emissive
         Texture2D Depth
         // Where each slot's probe stands, and the face cameras' near and far planes.
         Vector3Array Probes

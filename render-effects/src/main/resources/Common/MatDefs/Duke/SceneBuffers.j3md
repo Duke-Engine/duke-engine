@@ -14,6 +14,10 @@ MaterialDef Scene Buffers {
         Int NumberOfTargetsBuffers
         Boolean UseInstancing
         Matrix4 Reprojection
+        // VolumeCapture's copy of a material it draws plain: its colour, its metal and whether vertex colours tint it.
+        Color BaseColor
+        Float Metallic
+        Boolean UseVertexColor
     }
 
     Technique {
@@ -34,6 +38,8 @@ MaterialDef Scene Buffers {
             INSTANCING : UseInstancing
             NUM_MORPH_TARGETS: NumberOfMorphTargets
             NUM_TARGETS_BUFFERS: NumberOfTargetsBuffers
+            PBR_SURFACE : BaseColor
+            VERTEX_COLOR : UseVertexColor
         }
     }
 
