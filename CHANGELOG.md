@@ -24,6 +24,12 @@ The light SSGI bounces off a wall fades over a quarter second once the wall turn
 one frame: a ray off the screen brings nothing, and the history's clip put the whole face's bounce out at once (turning
 by a stairwell's corner: 9 frames that popped, now none but a corner leaving the picture). Nothing to change.
 
+A crease's ambient occlusion no longer pales as the camera turns it to the screen's edge: GTAO's search stops at the
+edge rather than leaving out what lies past it, near the edge it keeps the visibility of the last frames (a new pass,
+over the scene buffers' motion) and fades to the new one the less of its search the screen holds, and its cap of 192
+pixels is in pixels at the middle of the picture, so a crease is searched as far in the world wherever it is on the
+screen (a room's corner turning out of view: its wall's light swung by 20 of 255, now 4). Nothing to change.
+
 The simulation's thread no longer spins a whole core between frames: `GameEngine` parks for all but the last
 millisecond of each wait (a capped loop's thread at 4% of a core, was 99%), at the same pace. Nothing to change.
 

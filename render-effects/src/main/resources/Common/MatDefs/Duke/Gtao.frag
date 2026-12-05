@@ -30,6 +30,14 @@ vec3 viewAt(vec2 uv, float depth) {
     return at.xyz / at.w;
 }
 
+// How far from the pixel centre p the screen's last pixel centres are along d, in pixels.
+float roomTo(vec2 p, vec2 d, vec2 size) {
+    vec2 room = vec2(1e9);
+    if (d.x != 0.0) room.x = ((d.x > 0.0 ? size.x - 0.5 : 0.5) - p.x) / d.x;
+    if (d.y != 0.0) room.y = ((d.y > 0.0 ? size.y - 0.5 : 0.5) - p.y) / d.y;
+    return max(min(room.x, room.y), 0.0);
+}
+
 void main() {
     float depth = texture2D(m_Depth, texCoord).r;
     vec3 normal = texture2D(m_Surface, texCoord).xyz;
@@ -44,7 +52,9 @@ void main() {
     vec2 centre = texCoord * size;
 
     float radiusPixels = m_Radius * m_Focal / -at.z;
-    float pixels = min(radiusPixels, MOST_PIXELS);
+    // The cap is in pixels at the middle of the picture: off its axis a pixel is less of the world (by the cosine of the
+    // angle off it), and a cap of the same pixels took less of the radius there, a crease paling as it turned to the edge.
+    float pixels = min(radiusPixels, MOST_PIXELS * length(at) / -at.z);
     float falloffMul = -1.0 / (m_Radius * FALLOFF);
     float falloffAdd = 1.0 / FALLOFF;
 
@@ -73,11 +83,15 @@ void main() {
         float lowOther = cos(n - HALF_PI);
         float horizonSide = lowSide;
         float horizonOther = lowOther;
+        // A step past the screen's edge is taken at the edge, on the slice: what stands off the screen is unknown, and the
+        // last pixel the slice has (the near part of the wall of a corner turning out of view) is a horizon still, where a
+        // step left out was none, and a crease brightened as its far side left the picture.
+        vec2 room = vec2(roomTo(centre, direction, size), roomTo(centre, -direction, size));
         for (int step = 0; step < STEPS; step++) {
             float s = (float(step) + stepJitter) / float(STEPS);
-            vec2 offset = direction * (s * s * pixels + 1.0);
+            float along = s * s * pixels + 1.0;
             for (int side = 0; side < 2; side++) {
-                vec2 pixel = floor(centre + (side == 0 ? offset : -offset)) + 0.5;
+                vec2 pixel = floor(centre + (side == 0 ? direction * min(along, room.x) : -direction * min(along, room.y))) + 0.5;
                 if (any(lessThan(pixel, vec2(0.0))) || any(greaterThan(pixel, size))) {
                     continue;
                 }
@@ -108,5 +122,7 @@ void main() {
     }
     visibility = clamp(visibility / float(SLICES), 0.0, 1.0);
     visibility = mix(1.0, visibility, smoothstep(FADE_FROM, FADE_TO, radiusPixels));
-    gl_FragColor = vec4(visibility, -at.z, 0.0, 1.0);
+    // How much of the search the screen holds, by the nearest edge: GtaoHold keeps the last frames' visibility where it is little.
+    vec2 edge = min(centre, size - centre);
+    gl_FragColor = vec4(visibility, -at.z, clamp(min(edge.x, edge.y) / pixels, 0.0, 1.0), 1.0);
 }
