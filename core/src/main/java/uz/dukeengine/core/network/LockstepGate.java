@@ -85,6 +85,8 @@ public final class LockstepGate {
     /** When each player was last heard from, on this machine's clock: what a waiting screen shows, never the game. */
     private final Map<Integer, Long> lastHeard = new HashMap<>();
     private final long startedAt = System.currentTimeMillis();
+    /** When a packet last came from anyone else: for a guest, whether its relay is still there. */
+    private long othersHeardAt = startedAt;
     /** How long a player may say nothing while a frame waits on him before the relay takes him out; 0 for ever. */
     private long silenceLimitMillis;
     /** Those the relay has declared gone, each once. */
@@ -276,7 +278,8 @@ public final class LockstepGate {
 
     /**
      * For the relay: take out a player who has sent nothing for {@code millis} while a frame waits on him, as one whose
-     * link closed is — the reference's NetworkPlayerTimeoutTime, 60 s. 0, the default, waits for ever.
+     * link closed is — the reference's NetworkPlayerTimeoutTime, 60 s. For a guest: let go of a relay that has sent
+     * nothing for twice that while a frame waits. 0, the default, waits for ever.
      */
     public void setSilenceLimit(long millis) {
         this.silenceLimitMillis = Math.max(0L, millis);
@@ -344,6 +347,8 @@ public final class LockstepGate {
         compareWorlds(logic, frame);
         if (host && state.canAdvance()) {
             takeOutTheSilentAndTheVoted(frame);
+        } else if (state.canAdvance()) {
+            letGoOfASilentRelay(frame);
         }
         waiting = state.canAdvance() ? awaited(frame) : List.of();
 
@@ -369,6 +374,7 @@ public final class LockstepGate {
     private void moveTo(RelayFallback.Relay relay) {
         transport = relay.transport();
         host = relay.relaying();
+        othersHeardAt = System.currentTimeMillis();
         transport.subscribe(this::receive);
         transport.onLinkLost(lostLinks::add);
         if (host) {
@@ -426,6 +432,20 @@ public final class LockstepGate {
         }
     }
 
+    /**
+     * For a guest given a limit: a relay that has sent nothing at all for twice it while a frame waits — hung, asleep,
+     * off its network with the connection open — is let go as one whose link closed, so the game is found again or
+     * ends. Twice, so a relay waiting on someone else's silence takes him out first and is heard again.
+     */
+    private void letGoOfASilentRelay(int frame) {
+        if (silenceLimitMillis <= 0 || scheduler.isFrameReady(frame)
+                || System.currentTimeMillis() - othersHeardAt <= 2 * silenceLimitMillis) {
+            return;
+        }
+        LOG.warning(() -> "the relay has said nothing for " + (System.currentTimeMillis() - othersHeardAt) + " ms");
+        transport.drop(-1); // a guest's one link, its relay's: named by the transport as it reports it lost
+    }
+
     /** Take a player out: his silence filled in and his leaving said — to him too — then his link let go. */
     private void takeOut(int player, int frame) {
         if (player == localPlayer || declaredGone.contains(player) || !scheduler.getPlayers().contains(player)
@@ -476,6 +496,9 @@ public final class LockstepGate {
                     return;
                 }
                 lastHeard.put(packet.playerIndex(), System.currentTimeMillis());
+                if (packet.playerIndex() != localPlayer) {
+                    othersHeardAt = System.currentTimeMillis();
+                }
                 highestHeld.merge(packet.playerIndex(), packet.frame(), Math::max);
                 if (packet.frame() < nextFrame) {
                     return; // a frame already run here: a resend's, after the relay moved

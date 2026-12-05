@@ -61,7 +61,8 @@ public interface Transport {
 
     /**
      * Let a peer's link go — the relay taking a player out of the game, who sent nothing for too long or was voted
-     * out: reported as a lost link is, in order. Nothing, for a transport that is no relay.
+     * out: reported as a lost link is, in order. A guest's lets its one link go, its relay's. Nothing, for a transport
+     * with no link.
      */
     default void drop(int playerIndex) {
     }

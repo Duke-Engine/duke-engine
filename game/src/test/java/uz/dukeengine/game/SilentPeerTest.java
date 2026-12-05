@@ -18,6 +18,7 @@ class SilentPeerTest {
 
     private static final int TWO_PORT = 17831;
     private static final int THREE_PORT = 17832;
+    private static final int FROZEN_HOST_PORT = 17833;
 
     @Test
     @Timeout(60)
@@ -82,6 +83,28 @@ class SilentPeerTest {
         assertNotNull(host.leftAt().get(3), "told the third left");
         assertEquals(host.leftAt(), two.leftAt(), "on the same frame on both");
         assertTrue(sessions.get(2).isConnectionLost(), "and the third, told it was taken out, stopped");
+        sessions.forEach(MultiplayerSession::close);
+    }
+
+    /** A host that hangs with its connection open: a guest given a limit lets it go and plays on as the relay. */
+    @Test
+    @Timeout(60)
+    void aGuestLetsGoOfAHostThatGoesQuietAtTwiceItsLimit() throws Exception {
+        var sessions = HostLeavesTest.sessions(FROZEN_HOST_PORT, 2);
+        var host = HostLeavesTest.watched(2, sessions.getFirst());
+        var guest = HostLeavesTest.watched(2, sessions.get(1));
+        sessions.get(1).setSilenceLimit(Duration.ofMillis(500));
+        long giveUp = System.nanoTime() + TimeUnit.SECONDS.toNanos(45);
+        HostLeavesTest.stepUntil(List.of(host, guest), 60, giveUp);
+        int hostStoppedAt = host.frame(); // its machine hangs: stepped no more, its socket open
+
+        long frozeAt = System.nanoTime();
+        HostLeavesTest.stepUntil(List.of(guest), hostStoppedAt + 90, giveUp);
+        long tookMillis = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - frozeAt);
+
+        assertTrue(guest.frame() >= hostStoppedAt + 90, "the guest ran on: " + guest.frame());
+        assertNotNull(guest.leftAt().get(1), "told the host left");
+        assertTrue(tookMillis >= 1000, "not before twice its limit: " + tookMillis);
         sessions.forEach(MultiplayerSession::close);
     }
 }

@@ -495,7 +495,9 @@ public final class MultiplayerSession implements AutoCloseable {
     /**
      * On the host: take out a player who has sent nothing for {@code limit} while the game waits on him, his silence
      * filled in and his leaving told from a frame nobody has run, the same on every machine — as one whose link closed
-     * is. The reference's is 60 s; {@code Duration.ZERO}, the default, waits for ever.
+     * is. On a guest: let go of a host that has sent nothing for twice that while the game waits, as if its link
+     * closed — the game found again through the next in the seats, or over. The reference's is 60 s; {@code
+     * Duration.ZERO}, the default, waits for ever.
      */
     public void setSilenceLimit(java.time.Duration limit) {
         gate.setSilenceLimit(limit == null ? 0L : limit.toMillis());

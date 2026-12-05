@@ -33,6 +33,11 @@ found again after the first has gone (`HostTransport.takingResends`) also takes 
 it says `Resent`. A packet for a frame no peer can be near is ignored, and a seat's leaving is told from a frame in
 play, so one lying guest can no longer stall every machine until frame 2^31. Nothing to change.
 
+A guest given a silence limit (`MultiplayerSession.setSilenceLimit`, until now the host's alone) lets go of a host that
+has sent nothing for twice it while a frame waits — hung, asleep, off its network with the connection open — as if its
+link had closed: the game is found again through the next in the seats, or ends, rather than waiting for ever. Nothing
+to change; a game that wants it sets the limit on its guests too.
+
 ## 0.10.1
 
 A thread that ever loaded through an asset manager no longer keeps it alive: the per-thread loaders and locators are

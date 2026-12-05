@@ -123,6 +123,13 @@ public final class SocketTransport implements Transport, AutoCloseable {
         }
     }
 
+    /** Its one link let go, whoever is named — a guest giving up on a relay gone quiet: reported at the next pump. */
+    @Override
+    public void drop(int playerIndex) {
+        linkEnded = true;
+        channel.close();
+    }
+
     @Override
     public void pump() {
         NetMessage message;
