@@ -282,7 +282,12 @@ public final class MultiplayerSession implements AutoCloseable {
         Map<Integer, uz.dukeengine.core.network.LineChannel> joined = new LinkedHashMap<>();
         try {
             for (int index = HOST_PLAYER_INDEX + 1; index <= playerCount; index++) {
-                var channel = guests.next();
+                uz.dukeengine.core.network.LineChannel channel;
+                try {
+                    channel = guests.next();
+                } catch (java.util.NoSuchElementException none) {
+                    throw new IOException("no guest left to take", none); // a list of them, used up
+                }
                 var hello = helloOf(channel);
                 if (hello == null || !hello.startsWith("DUKE-JOIN")) {
                     LOG.info(() -> "let go of a channel that said " + hello);

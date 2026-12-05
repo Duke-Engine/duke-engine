@@ -113,4 +113,15 @@ class StrangerTest {
         admitting.join(10_000);
         assertTrue(!admitting.isAlive(), "and the admit let it go in time");
     }
+
+    /** Guests given as a list that a stranger used up: the lobby ends as a lobby does, with an IOException. */
+    @Test
+    @Timeout(30)
+    void aListOfGuestsUsedUpByAStrangerEndsInAnIoException() {
+        var stranger = LineChannel.pair();
+        stranger[1].send("GET / HTTP/1.1");
+        var offered = new java.util.ArrayDeque<LineChannel>(java.util.List.of(stranger[0]));
+        org.junit.jupiter.api.Assertions.assertThrows(java.io.IOException.class,
+                () -> MultiplayerSession.host(offered::remove, 2, "", null));
+    }
 }
