@@ -14,7 +14,7 @@ screen-space GI (`PictureChain` leaves `SsgiFilter` out), and `Quality.HIGH` and
 all. A GPU that cannot run the volumes keeps the light probes (and `SsgiFilter` where `screenSpaceGi` is on).
 To change: a game that builds `PictureSettings` with `new` adds the new `irradianceVolume` argument after
 `screenSpaceGi`; a game on `FULL` that gives no volumes and wants the screen-space bounce asks
-`withIrradianceVolume(false)`.
+`withIrradianceVolume(false)`. The rooms of `Duke3D.sunless` are kept sunless in the volumes' capture too.
 
 A script can read its block's values and hear what happens to its unit. `ScriptModule.registerScript(factory,
 Guard.Data.class, Guard::new)` also takes a `Function<? super Data, ? extends UnitScript>`, so the script is built with

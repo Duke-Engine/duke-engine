@@ -37,7 +37,9 @@ import java.util.logging.Logger;
  * <p>Added to the view it lights; captures in {@link #preFrame}, before the view draws, with the render state put back.
  *
  * <p>shortcut: four volumes at most are read, the finest of those nearest the eye; the rest are lit by the probes. Raise
- * {@link #MOST_READ} (and the shader's slots) when a game shows more at once.
+ * {@link #MOST_READ} (and the shader's slots) when a game shows more at once. shortcut: only materials drawn by the
+ * SinglePassAndImageBased logic ({@code PBRLighting} and copies of its technique) read the volumes; {@code Lighting.j3md}
+ * (first-person hands) and {@code Unshaded} keep their own light: give them the define when the hands look apart.
  */
 public final class VolumeLighting implements SceneProcessor, IrradianceVolumes {
 
