@@ -52,6 +52,7 @@ public final class SinglePassAndImageBasedLightingLogic extends DefaultTechnique
     private static final String DEFINE_NB_PROBES = "NB_PROBES";
     private static final String DEFINE_USE_AMBIENT_LIGHT = "USE_AMBIENT_LIGHT";
     private static final String DEFINE_CLUSTERED = "CLUSTERED";
+    private static final String DEFINE_GI_VOLUME = "GI_VOLUME";
     private static final RenderState ADDITIVE_LIGHT = new RenderState();
 
     private boolean useAmbientLight;
@@ -68,6 +69,7 @@ public final class SinglePassAndImageBasedLightingLogic extends DefaultTechnique
     private final int nbProbesDefineId;
     private final int useAmbientLightDefineId;
     private final int clusteredDefineId;
+    private final int giVolumeDefineId;
     private final LightList ownLights = new LightList(null);
 
     public SinglePassAndImageBasedLightingLogic(TechniqueDef techniqueDef) {
@@ -77,6 +79,7 @@ public final class SinglePassAndImageBasedLightingLogic extends DefaultTechnique
         nbProbesDefineId = techniqueDef.addShaderUnmappedDefine(DEFINE_NB_PROBES, VarType.Int);
         useAmbientLightDefineId = techniqueDef.addShaderUnmappedDefine(DEFINE_USE_AMBIENT_LIGHT, VarType.Boolean);
         clusteredDefineId = techniqueDef.addShaderUnmappedDefine(DEFINE_CLUSTERED, VarType.Boolean);
+        giVolumeDefineId = techniqueDef.addShaderUnmappedDefine(DEFINE_GI_VOLUME, VarType.Boolean);
     }
 
     @Override
@@ -85,6 +88,7 @@ public final class SinglePassAndImageBasedLightingLogic extends DefaultTechnique
         defines.set(nbLightsDefineId, renderManager.getSinglePassLightBatchSize() * 3);
         defines.set(singlePassLightingDefineId, true);
         defines.set(clusteredDefineId, clustersFor(renderManager, rendererCaps) != null);
+        defines.set(giVolumeDefineId, volumesFor(renderManager, rendererCaps) != null);
 
 
         //TODO here we have a problem, this is called once before render, so the define will be set for all passes (in case we have more than NB_LIGHTS lights)
@@ -278,6 +282,16 @@ public final class SinglePassAndImageBasedLightingLogic extends DefaultTechnique
                 ? clusters : null;
     }
 
+    /**
+     * duke-engine: the irradiance volumes this draw reads, or null: none are set, they are bound for another camera, or
+     * the GPU cannot fetch texels.
+     */
+    private static IrradianceVolumes volumesFor(RenderManager renderManager, EnumSet<Caps> caps) {
+        IrradianceVolumes volumes = renderManager.getIrradianceVolumes();
+        return volumes != null && caps.contains(Caps.GLSL150) && volumes.drawsFor(renderManager.getCurrentCamera())
+                ? volumes : null;
+    }
+
     @Override
     public void render(RenderManager renderManager, Shader shader, Geometry geometry, LightList lights, BindUnits lastBindUnits) {
         int nbRenderedLights = 0;
@@ -298,9 +312,19 @@ public final class SinglePassAndImageBasedLightingLogic extends DefaultTechnique
             textureUnit = clusters.bind(renderer, shader, textureUnit);
             clustersLit = shader.getUniform("g_ClustersLit");
         }
+        IrradianceVolumes volumes = volumesFor(renderManager, renderer.getCaps());
+        Uniform volumesLit = null;
+        if (volumes != null) {
+            // duke-engine: the volumes' light, like the probes', is drawn in the first pass only.
+            textureUnit = volumes.bind(renderer, shader, textureUnit);
+            volumesLit = shader.getUniform("g_VolumesLit");
+        }
         if (lights.size() == 0) {
             if (clustersLit != null) {
                 clustersLit.setValue(VarType.Boolean, true);
+            }
+            if (volumesLit != null) {
+                volumesLit.setValue(VarType.Boolean, true);
             }
             updateLightListUniforms(shader, geometry, lights, batchSize, renderManager, 0, textureUnit);
             renderer.setShader(shader);
@@ -309,6 +333,9 @@ public final class SinglePassAndImageBasedLightingLogic extends DefaultTechnique
             while (nbRenderedLights < lights.size()) {
                 if (clustersLit != null) {
                     clustersLit.setValue(VarType.Boolean, nbRenderedLights == 0);
+                }
+                if (volumesLit != null) {
+                    volumesLit.setValue(VarType.Boolean, nbRenderedLights == 0);
                 }
                 nbRenderedLights = updateLightListUniforms(shader, geometry, lights, batchSize, renderManager, nbRenderedLights, textureUnit);
                 renderer.setShader(shader);

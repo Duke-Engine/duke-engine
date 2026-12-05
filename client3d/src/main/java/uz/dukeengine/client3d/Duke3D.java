@@ -562,6 +562,28 @@ public final class Duke3D {
         return probe;
     }
 
+    /**
+     * A volume of irradiance probes {@code spacing} metres apart over the box {@code min} to {@code max} (the world's
+     * coordinates, as a {@link SceneLayer}'s are), lit by what the scene holds as it is drawn: the diffuse bounce of light
+     * there does not depend on where the camera looks. A few probes are captured each frame, so a new volume fills in over
+     * a moment. The game says where volumes are; {@link GiVolume#dirty} when something in one moves. From any thread. Without
+     * {@link Visuals#physicallyBased}, or {@link uz.dukeengine.render.PictureSettings#irradianceVolume} (it is on from
+     * {@link uz.dukeengine.render.Quality#HIGH}), or a GPU that can draw them, it does nothing.
+     */
+    public GiVolume giVolume(com.jme3.math.Vector3f min, com.jme3.math.Vector3f max, float spacing) {
+        var volume = new GiVolume(this, min, max, spacing);
+        later(client -> client.giVolume(volume));
+        return volume;
+    }
+
+    /**
+     * Turns on or off the volumes that follow the eye out of doors: two cascades, 4 and 16 metres between probes, which
+     * light what no {@link #giVolume} does. From any thread; nothing where {@link #giVolume} would do nothing.
+     */
+    public void outdoorGi(boolean on) {
+        later(client -> client.outdoorGi(on));
+    }
+
     /** Every {@link #roomProbe} baked again at the next frame: after the game switches its lamps on or off. From any thread. */
     public void relightRoomProbes() {
         later(DukeRtsApp::relightRoomProbes);
@@ -613,7 +635,8 @@ public final class Duke3D {
     /**
      * The rooms of the scene the sun never reaches, lit by their own lamps alone: each box its least and its greatest
      * corner in the world's coordinates. The sun's shadows leave what is inside one as drawn: under its own roof it
-     * would be all shadow, with no sun in the picture to take away. In place of those said before; none for an empty
+     * would be all shadow, with no sun in the picture to take away; the irradiance volumes' bounce
+     * takes no directional light from inside one either. In place of those said before; none for an empty
      * list. As many as {@link uz.dukeengine.render.SunShadowFilter#SPARED}. From any thread.
      */
     public void sunless(java.util.List<com.jme3.math.Vector3f[]> boxes) {

@@ -1,0 +1,111 @@
+// The irradiance a volume of probes gives a surface: uz.dukeengine.render.VolumeGrid.corners and ShL1.irradiance, which
+// pin down this arithmetic in Java. The atlas is RGBA16F, nx * ny * 4 texels wide and nz high; a probe's four L1 SH
+// coefficients [c0, cx, cy, cz] (RGB) side by side, its validity in c0's alpha.
+
+const float VOLUME_Y0 = 0.282095;
+const float VOLUME_Y1 = 0.488603;
+const float VOLUME_A0 = 3.14159265;
+const float VOLUME_A1 = 2.0943951;
+const float VOLUME_NORMAL_BIAS = 0.25;
+const float VOLUME_WRAP = 0.1;
+
+// The atlas texel of coefficient 0 of the probe at lattice cell (i, j, k) of a volume whose first probe is world cell
+// `first` (VolumeGrid.texel).
+ivec2 volumeTexel(vec3 cell, vec3 counts, vec3 first) {
+    vec3 slot = mod(first + cell, counts);
+    return ivec2(int(slot.x + counts.x * slot.y) * 4, int(slot.z));
+}
+
+// rgb the irradiance at `point` of a surface facing `normal` (unit), a 1 where a valid probe lit it; all 0 outside the
+// volume or with no valid probe about it, where the caller takes a coarser light.
+vec4 volumeIrradiance(sampler2D atlas, vec3 origin, float spacing, vec3 counts, vec3 first, vec3 point, vec3 normal) {
+    vec3 biased = point + normal * (VOLUME_NORMAL_BIAS * spacing);
+    vec3 at = (biased - origin) / spacing;
+    vec3 base = floor(at);
+    if (any(lessThan(base, vec3(0.0))) || any(greaterThanEqual(base + 1.0, counts))) {
+        return vec4(0.0);
+    }
+    vec3 along = at - base;
+    vec3 sum = vec3(0.0);
+    float total = 0.0;
+    for (int c = 0; c < 8; c++) {
+        vec3 corner = vec3(float(c & 1), float((c >> 1) & 1), float((c >> 2) & 1));
+        ivec2 texel = volumeTexel(base + corner, counts, first);
+        vec4 c0 = texelFetch(atlas, texel, 0);
+        if (c0.a < 0.5) {
+            continue;
+        }
+        vec3 near3 = mix(1.0 - along, along, corner);
+        vec3 toProbe = origin + (base + corner) * spacing - biased;
+        float length2 = dot(toProbe, toProbe);
+        float facing = length2 < 1e-8 ? 1.0 : max(0.0, dot(toProbe * inversesqrt(length2), normal)) + VOLUME_WRAP;
+        float weight = near3.x * near3.y * near3.z * facing;
+        if (weight <= 0.0) {
+            continue;
+        }
+        vec3 cx = texelFetch(atlas, texel + ivec2(1, 0), 0).rgb;
+        vec3 cy = texelFetch(atlas, texel + ivec2(2, 0), 0).rgb;
+        vec3 cz = texelFetch(atlas, texel + ivec2(3, 0), 0).rgb;
+        vec3 e = VOLUME_A0 * VOLUME_Y0 * c0.rgb + VOLUME_A1 * VOLUME_Y1 * (cx * normal.x + cy * normal.y + cz * normal.z);
+        sum += max(e, vec3(0.0)) * weight;
+        total += weight;
+    }
+    return total > 0.0 ? vec4(sum / total, 1.0) : vec4(0.0);
+}
+
+#ifdef GI_VOLUME
+// The volumes a view binds for PBRLighting (uz.dukeengine.render.VolumeLighting), up to four, finest first: each its
+// atlas, origin and spacing (w), counts and first cell. Samplers in an array take only constant indices in GLSL 1.50.
+uniform int g_VolumeCount;
+uniform sampler2D g_VolumeAtlas0;
+uniform sampler2D g_VolumeAtlas1;
+uniform sampler2D g_VolumeAtlas2;
+uniform sampler2D g_VolumeAtlas3;
+uniform vec4 g_VolumeGrid[4];
+uniform vec3 g_VolumeCounts[4];
+uniform vec3 g_VolumeFirst[4];
+// False in a geometry's later passes, which add lights only.
+uniform bool g_VolumesLit;
+// The picture shows the volumes' diffuse light alone, as a white surface would have it.
+uniform bool g_VolumeShow;
+
+// How much of a point a volume takes: all of it inside, falling to nothing across its outermost cell.
+float volumeFade(vec4 grid, vec3 counts, vec3 point, vec3 normal) {
+    vec3 at = (point + normal * (VOLUME_NORMAL_BIAS * grid.w) - grid.xyz) / grid.w;
+    vec3 inside = min(at, counts - 1.0 - at);
+    return clamp(min(min(inside.x, inside.y), inside.z), 0.0, 1.0);
+}
+
+// sum with volume v added: it takes its share of what the finer volumes before it left (sum.a), as probeWeights does.
+vec4 volumeAdd(vec4 sum, sampler2D atlas, int v, vec3 point, vec3 normal) {
+    float fade = volumeFade(g_VolumeGrid[v], g_VolumeCounts[v], point, normal);
+    if (fade <= 0.0) {
+        return sum;
+    }
+    vec4 e = volumeIrradiance(atlas, g_VolumeGrid[v].xyz, g_VolumeGrid[v].w, g_VolumeCounts[v], g_VolumeFirst[v], point, normal);
+    float share = (1.0 - sum.a) * e.a * fade;
+    return vec4(sum.rgb + e.rgb * share, sum.a + share);
+}
+
+// rgb the irradiance the volumes give the point, already weighted by a, the share of it they hold; the light probes
+// light the rest.
+vec4 volumesIrradiance(vec3 point, vec3 normal) {
+    vec4 sum = vec4(0.0);
+    if (!g_VolumesLit) {
+        return sum;
+    }
+    if (g_VolumeCount > 0) {
+        sum = volumeAdd(sum, g_VolumeAtlas0, 0, point, normal);
+    }
+    if (g_VolumeCount > 1 && sum.a < 1.0) {
+        sum = volumeAdd(sum, g_VolumeAtlas1, 1, point, normal);
+    }
+    if (g_VolumeCount > 2 && sum.a < 1.0) {
+        sum = volumeAdd(sum, g_VolumeAtlas2, 2, point, normal);
+    }
+    if (g_VolumeCount > 3 && sum.a < 1.0) {
+        sum = volumeAdd(sum, g_VolumeAtlas3, 3, point, normal);
+    }
+    return sum;
+}
+#endif

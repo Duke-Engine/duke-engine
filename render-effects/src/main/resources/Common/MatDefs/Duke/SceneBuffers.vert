@@ -21,9 +21,11 @@ uniform mat4 m_PreviousViewProjection;
 #ifdef DISCARD_ALPHA
   uniform vec4 m_BaseColor;
   varying float vAlpha;
-  #ifdef VERTEX_COLOR
-    attribute vec4 inColor;
-  #endif
+#endif
+#ifdef VERTEX_COLOR
+  attribute vec4 inColor;
+  // PBRLighting multiplies the base colour by it: the albedo a bounce takes is the tinted one.
+  varying vec3 vVertexColor;
 #endif
 
 varying vec2 texCoord;
@@ -80,6 +82,9 @@ void main() {
     vNormal = TransformNormal(normal);
     #ifdef NORMALMAP
         vTangent = vec4(TransformNormal(tangent), inTangent.w);
+    #endif
+    #ifdef VERTEX_COLOR
+        vVertexColor = inColor.rgb;
     #endif
     #ifdef DISCARD_ALPHA
         vAlpha = m_BaseColor.a;

@@ -37,7 +37,7 @@ import java.util.logging.Logger;
  * <p>shortcut: only what the screen shows bounces: light off what is behind the camera, off the screen or behind the nearest
  * surface is not in it, and a ray ends at {@link #REACH}; upgrade with a probe or a voxel scene when a game's rooms need the
  * rest. One bounce, with this frame's picture: no light of the bounce is bounced again. A camera that jumps leaves the sum
- * of the old view for a few frames, where depth and the 3x3 do not reject it. Vertex colour does not tint the surface's colour.
+ * of the old view for a few frames, where depth and the 3x3 do not reject it.
  */
 public final class SsgiFilter extends Filter {
 

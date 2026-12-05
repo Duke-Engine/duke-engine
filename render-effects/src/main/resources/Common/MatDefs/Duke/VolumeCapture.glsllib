@@ -1,0 +1,39 @@
+// A probe's cube faces as uz.dukeengine.render.ShL1 lays them out: GL's order and orientation (+X, -X, +Y, -Y, +Z, -Z).
+// In VolumeCapture's buffers face f of batch slot b is the tile at (f, b), and texel row v of ShL1 is the tile's row v
+// counted up from its bottom: the face camera's up runs along t, which cancels GL's bottom-up rows.
+
+// The direction through (s, t), each -1 to 1 across the face (ShL1.direction), not normalised.
+vec3 cubeDirection(int face, vec2 st) {
+    if (face == 0) {
+        return vec3(1.0, -st.y, -st.x);
+    }
+    if (face == 1) {
+        return vec3(-1.0, -st.y, st.x);
+    }
+    if (face == 2) {
+        return vec3(st.x, 1.0, st.y);
+    }
+    if (face == 3) {
+        return vec3(st.x, -1.0, -st.y);
+    }
+    if (face == 4) {
+        return vec3(st.x, -st.y, 1.0);
+    }
+    return vec3(-st.x, -st.y, -1.0);
+}
+
+// (s, t) at the middle of texel (u, v) of a face `size` across.
+vec2 cubeTexel(ivec2 uv, int size) {
+    return 2.0 * (vec2(uv) + 0.5) / float(size) - 1.0;
+}
+
+float cubeArea(float x, float y) {
+    return atan(x * y, sqrt(x * x + y * y + 1.0));
+}
+
+// The solid angle texel (u, v) of a face `size` across covers (ShL1.solidAngle).
+float cubeSolidAngle(ivec2 uv, int size) {
+    vec2 lo = 2.0 * vec2(uv) / float(size) - 1.0;
+    vec2 hi = 2.0 * vec2(uv + 1) / float(size) - 1.0;
+    return cubeArea(lo.x, lo.y) - cubeArea(lo.x, hi.y) - cubeArea(hi.x, lo.y) + cubeArea(hi.x, hi.y);
+}

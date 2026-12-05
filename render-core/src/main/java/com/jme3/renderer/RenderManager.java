@@ -32,6 +32,7 @@
 package com.jme3.renderer;
 
 import com.jme3.light.DefaultLightFilter;
+import com.jme3.light.IrradianceVolumes;
 import com.jme3.light.LightClusters;
 import com.jme3.light.LightFilter;
 import com.jme3.light.LightList;
@@ -106,6 +107,7 @@ public class RenderManager {
     private TechniqueDef.LightMode preferredLightMode = TechniqueDef.LightMode.MultiPass;
     private int singlePassLightBatchSize = 1;
     private LightClusters lightClusters;
+    private IrradianceVolumes irradianceVolumes;
     private MatParamOverride boundDrawBufferId=new MatParamOverride(VarType.Int,"BoundDrawBuffer",0);
     private Predicate<Geometry> renderFilter;
     private GeometryBatcher geometryBatcher;
@@ -1007,6 +1009,25 @@ public class RenderManager {
      */
     public LightClusters getLightClusters() {
         return lightClusters;
+    }
+
+    /**
+     * duke-engine: the irradiance volumes a view keeps, which the physically based lighting reads its diffuse indirect
+     * light from for the camera they are bound for; null, it is the light probes' alone.
+     *
+     * @param irradianceVolumes the volumes, or null
+     */
+    public void setIrradianceVolumes(IrradianceVolumes irradianceVolumes) {
+        this.irradianceVolumes = irradianceVolumes;
+    }
+
+    /**
+     * duke-engine: the volumes set by {@link #setIrradianceVolumes}, or null.
+     *
+     * @return the volumes, or null
+     */
+    public IrradianceVolumes getIrradianceVolumes() {
+        return irradianceVolumes;
     }
 
 

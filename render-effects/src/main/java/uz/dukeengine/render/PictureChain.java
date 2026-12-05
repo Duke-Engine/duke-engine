@@ -21,7 +21,8 @@ public final class PictureChain {
             filters.add(new GtaoFilter(settings.occlusionRadius()));
         }
         // After the occlusion, whose darkening the bounce is not to be darkened by; before the reflections, which then reflect it.
-        if (settings.screenSpaceGi()) {
+        // Not with the volumes, which are the bounce then: a caller whose GPU cannot run them asks without them.
+        if (settings.screenSpaceGi() && !settings.irradianceVolume()) {
             filters.add(new SsgiFilter());
         }
         // Before the fog, which a reflection is seen through as the surface is.

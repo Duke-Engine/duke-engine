@@ -5,6 +5,17 @@ when it does, this page says exactly what to change and how.
 
 ## Unreleased
 
+Irradiance volumes: the bounce of light that does not depend on where the camera looks. A game gives boxes
+(`Duke3D.giVolume(min, max, spacing)`, a handle with `dirty(min, max)` for a moved machine and `remove()`) and may turn on a
+clipmap that follows the eye out of doors (`Duke3D.outdoorGi(true)`); a few probes of each are captured every frame, and
+`PBRLighting` reads them per pixel for its diffuse indirect light. `PictureSettings` has a new component,
+`irradianceVolume` (`withIrradianceVolume`), on in `FULL`, `Quality.HIGH` and `Quality.EPIC`; where it runs it replaces
+screen-space GI (`PictureChain` leaves `SsgiFilter` out), and `Quality.HIGH` and `EPIC` no longer have screen-space GI at
+all. A GPU that cannot run the volumes keeps the light probes (and `SsgiFilter` where `screenSpaceGi` is on).
+To change: a game that builds `PictureSettings` with `new` adds the new `irradianceVolume` argument after
+`screenSpaceGi`; a game on `FULL` that gives no volumes and wants the screen-space bounce asks
+`withIrradianceVolume(false)`. The rooms of `Duke3D.sunless` are kept sunless in the volumes' capture too.
+
 A script can read its block's values and hear what happens to its unit. `ScriptModule.registerScript(factory,
 Guard.Data.class, Guard::new)` also takes a `Function<? super Data, ? extends UnitScript>`, so the script is built with
 the `Data` its block was read into (`Guard(Data data)`); the `Supplier` form stays, for a script whose `Data` holds

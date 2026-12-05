@@ -12,7 +12,7 @@ class QualityTest {
     private static int effects(PictureSettings s) {
         int n = 0;
         for (boolean on : new boolean[] {s.ambientOcclusion(), s.bloom(), s.softShadows(), s.contactShadows(), s.shafts(),
-                s.reflections(), s.screenSpaceGi(), s.antiAliasing() == AntiAliasing.TAA}) {
+                s.reflections(), s.screenSpaceGi(), s.irradianceVolume(), s.antiAliasing() == AntiAliasing.TAA}) {
             n += on ? 1 : 0;
         }
         return n * 100 + s.localShadows();
@@ -26,6 +26,15 @@ class QualityTest {
         }
         assertFalse(Quality.LOW.settings().ambientOcclusion());
         assertEquals(8, Quality.EPIC.settings().localShadows());
+    }
+
+    @Test
+    void theVolumesAreTheBounceOnHighAndEpicAndNothingElseIs() {
+        for (var step : Quality.values()) {
+            var s = step.settings();
+            assertEquals(step.compareTo(Quality.HIGH) >= 0, s.irradianceVolume(), step.name());
+            assertFalse(s.screenSpaceGi(), step.name());
+        }
     }
 
     @Test

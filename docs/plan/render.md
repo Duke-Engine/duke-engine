@@ -31,6 +31,7 @@ Costs below are milliseconds per frame at 1080p on one NVIDIA desktop GPU, measu
 | Ground-truth ambient occlusion | `GtaoFilter` | |
 | Screen-space reflections | `SsrFilter` | |
 | Screen-space GI, one bounce | `SsgiFilter` | +0.4..0.6 |
+| Irradiance volumes: the bounce as probes over the world, a few captured a frame (`PictureSettings.irradianceVolume`; the game gives them: `Duke3D.giVolume`, `outdoorGi`); replaces SSGI | `VolumeLighting`, `IrradianceVolume` | refresh at 4 probes a frame 0.38 CPU, 0.59 GPU (workshop); a 1 m room refreshed in ~230 frames |
 | Height fog and the sun's shafts | `HeightFogFilter` | |
 | Water with refraction and absorption | `Water`, `WaterFilter` | +0.3 (35% of screen), +0.9 (70%) |
 | Mip bloom, ACES, auto exposure, LUT, vignette, depth of field, motion blur | `PictureChain` | |
@@ -48,8 +49,9 @@ Costs below are milliseconds per frame at 1080p on one NVIDIA desktop GPU, measu
 | night (local lights) | 22.3 | 30.0 | 36.0 | 40.5 |
 | town + forest-1000 | 8.0 | 8.3 | 8.3 | 8.2 |
 
-Low has no screen-space effects and FXAA, Medium adds AO, contact shadows and 2 local shadows, High is everything but
-screen-space GI with 4 local shadows, Epic is everything with 8. On Low a light behind a wall shines through it.
+Low has no screen-space effects and FXAA, Medium adds AO, contact shadows and 2 local shadows, High is everything with
+4 local shadows and the irradiance volumes (screen-space GI is on at no step: the volumes are the bounce, and a GPU that
+cannot run them has the light probes), Epic is High with 8. The bench numbers above were taken before the volumes. On Low a light behind a wall shines through it.
 
 ## Seeing it
 
@@ -61,6 +63,9 @@ screen-space GI with 4 local shadows, Epic is everything with 8. On Low a light 
 - Shadow filters multiply the whole picture, ambient too: hard terminators, dark skin shade, the local shadow fill colour.
 - Instancing rewrites every matrix each frame: big still forests are bound by the CPU submitting them.
 - Occlusion answers a frame late; a thing hidden still casts its shadow.
-- Only one bounce of what the screen shows; no ray tracing, no virtual geometry, no virtual shadow maps.
+- The bounce is the irradiance volumes' (multi-bounce, any view), diffuse only: no specular from them, no depth-moment
+  visibility (thin walls are guarded by probe validity alone), emissive surfaces and shadowless lamps aside; materials
+  other than `PBRLighting` (hands' `Lighting.j3md`, `Unshaded`) do not read them. SSGI stays for a game that gives no
+  volumes. No ray tracing, no virtual geometry, no virtual shadow maps.
 - Water cannot be seen from under it; the sun's glint on it is not shadowed by the filter.
 - Tested on NVIDIA desktop only; Android and MSAA are not checked.
