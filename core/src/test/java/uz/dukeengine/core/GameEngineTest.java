@@ -3,6 +3,8 @@ package uz.dukeengine.core;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.lang.management.ManagementFactory;
+import java.util.ArrayList;
 import org.junit.jupiter.api.Test;
 
 class GameEngineTest {
@@ -10,6 +12,8 @@ class GameEngineTest {
     /** An engine that stops itself once the logic reaches a target frame. */
     private static final class TestEngine extends GameEngine {
         private final int stopAtFrame;
+        private final long[] updates = new long[1000];
+        private int updated;
 
         TestEngine(int stopAtFrame) {
             this.stopAtFrame = stopAtFrame;
@@ -36,6 +40,9 @@ class GameEngineTest {
         @Override
         public void update() {
             super.update();
+            if (updated < updates.length) {
+                updates[updated++] = System.nanoTime();
+            }
             if (getLogic().getFrame() >= stopAtFrame) {
                 setQuitting(true);
             }
@@ -108,5 +115,39 @@ class GameEngineTest {
         assertTrue(System.nanoTime() - start < 700_000_000L, "a second of the world in an eighth of one");
         engine.setLogicRate(100f);
         assertEquals(8f, engine.getLogicRate());
+    }
+
+    @Test
+    void aCappedLoopWaitsWithoutBurningACoreAndKeepsItsPace() throws InterruptedException {
+        var engine = new TestEngine(Integer.MAX_VALUE);
+        engine.init();
+        var cpu = ManagementFactory.getThreadMXBean();
+        long[] cpuNanos = new long[2];
+        var runner = new Thread(() -> {
+            cpuNanos[0] = cpu.getCurrentThreadCpuTime();
+            engine.execute();
+            cpuNanos[1] = cpu.getCurrentThreadCpuTime();
+        });
+        long began = System.nanoTime();
+        runner.start();
+        Thread.sleep(1000);
+        engine.setQuitting(true);
+        runner.join(2000);
+        long wall = System.nanoTime() - began;
+
+        double busy = (cpuNanos[1] - cpuNanos[0]) / (double) wall;
+        var periods = new ArrayList<Long>();
+        for (int i = 2; i < engine.updated; i++) { // the first frame starts from the loop's own mark
+            periods.add(engine.updates[i] - engine.updates[i - 1]);
+        }
+        double mean = periods.stream().mapToLong(Long::longValue).average().orElseThrow();
+        double jitter = Math.sqrt(periods.stream().mapToDouble(p -> (p - mean) * (p - mean)).average().orElseThrow());
+        long worst = periods.stream().mapToLong(Long::longValue).max().orElseThrow();
+        System.out.printf("capped loop: cpu %.1f%%, period mean %.3f ms, jitter (sd) %.3f ms, worst %.3f ms%n",
+                busy * 100, mean / 1e6, jitter / 1e6, worst / 1e6);
+
+        double target = 1e9 / GameConstants.DEFAULT_MAX_FPS;
+        assertTrue(busy < 0.25, "the wait parks, not spins: " + busy);
+        assertTrue(Math.abs(mean - target) < 1e6, "45 frames a second still: " + mean);
     }
 }

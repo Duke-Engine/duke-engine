@@ -28,6 +28,12 @@ public abstract class GameEngine extends SubsystemInterface {
     /** Cap on banked time, so a long stall can't trigger a catch-up "spiral of death". */
     private static final long MAX_ACCUMULATED_NANOS = 250_000_000L;
 
+    /**
+     * The end of a frame's wait that is spun rather than parked. shortcut: Windows' default timer wakes a parked thread
+     * up to ~15 ms late; if the pace measures uneven there, raise this or ask the timer for 1 ms.
+     */
+    private static final long SPIN_NANOS = 1_000_000L;
+
     private final SubsystemList subsystems = new SubsystemList();
 
     private int maxFps = GameConstants.DEFAULT_MAX_FPS;
@@ -181,7 +187,10 @@ public abstract class GameEngine extends SubsystemInterface {
         subsystems.shutdownAll();
     }
 
-    /** Busy-wait so the render loop runs no faster than {@link #getMaxFps()}. */
+    /**
+     * Wait so the loop runs no faster than {@link #getMaxFps()}: parked for all but the last {@link #SPIN_NANOS}, which
+     * are spun, since a parked thread may wake late by about that much and the pace would drift with it.
+     */
     private void throttleRender() {
         if (maxFps <= 0) {
             lastFrameMark = System.nanoTime();
@@ -189,9 +198,12 @@ public abstract class GameEngine extends SubsystemInterface {
         }
         long frameNanos = 1_000_000_000L / maxFps;
         long now = System.nanoTime();
-        while ((now - lastFrameMark) < frameNanos) {
-            uz.dukeengine.core.data.Jdk.spinWait();
-            now = System.nanoTime();
+        for (long left; (left = frameNanos - (now - lastFrameMark)) > 0; now = System.nanoTime()) {
+            if (left > SPIN_NANOS) {
+                uz.dukeengine.core.data.Jdk.park(left - SPIN_NANOS);
+            } else {
+                uz.dukeengine.core.data.Jdk.spinWait();
+            }
         }
         lastFrameMark = now;
     }

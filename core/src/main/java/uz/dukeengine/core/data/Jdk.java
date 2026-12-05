@@ -3,10 +3,11 @@ package uz.dukeengine.core.data;
 import java.io.IOException;
 import java.net.URL;
 import java.util.Enumeration;
+import java.util.concurrent.locks.LockSupport;
 
 /**
- * JDK calls a browser's class library (TeaVM) lacks, behind one door its build replaces: there a spin is a no-op,
- * a loader enumerates nothing and a jar has no version.
+ * JDK calls a browser's class library (TeaVM) lacks, behind one door its build replaces: there a spin is a no-op, a
+ * park a sleep, a loader enumerates nothing and a jar has no version.
  */
 public final class Jdk {
 
@@ -16,6 +17,11 @@ public final class Jdk {
     /** As {@code Thread.onSpinWait}. */
     public static void spinWait() {
         Thread.onSpinWait();
+    }
+
+    /** As {@code LockSupport.parkNanos}: the thread waits about {@code nanos} without holding a core. */
+    public static void park(long nanos) {
+        LockSupport.parkNanos(nanos);
     }
 
     /** As {@code ClassLoader.getResources}. */

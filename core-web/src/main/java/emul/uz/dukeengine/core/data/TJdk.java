@@ -19,6 +19,15 @@ public final class TJdk {
         }
     }
 
+    /** A sleep of whole milliseconds, at least one. */
+    public static void park(long nanos) {
+        try {
+            Thread.sleep(Math.max(1, nanos / 1_000_000));
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
+    }
+
     /** None: a caller falls back to the one resource it can open by name. */
     public static Enumeration<URL> resources(ClassLoader loader, String path) {
         return Collections.emptyEnumeration();

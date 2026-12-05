@@ -20,6 +20,9 @@ normals rather than from the depth's: those waver a little each frame as TAA shi
 nearly all the light, whole walls shimmered with it (a held view of a lamp-lit stairwell: a mean change of 1.44 a frame,
 now 0.12). Nothing to change.
 
+The simulation's thread no longer spins a whole core between frames: `GameEngine` parks for all but the last
+millisecond of each wait (a capped loop's thread at 4% of a core, was 99%), at the same pace. Nothing to change.
+
 ## 0.10.1
 
 A thread that ever loaded through an asset manager no longer keeps it alive: the per-thread loaders and locators are
