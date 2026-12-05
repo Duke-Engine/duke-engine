@@ -205,6 +205,8 @@ public final class GameSnapshot {
             throw new IllegalArgumentException("a snapshot of version " + version + " cannot be loaded: this engine"
                     + " reads version " + VERSION + (version == 1 ? ", and one of version 1 holds no module state" : ""));
         }
+        // shortcut: read into the world as it goes, so a snapshot refused part-way leaves it reset and half loaded —
+        // load into a fresh world, or the one again, after a refusal; parse into a staging world if one must survive.
         logic.reset(); // baseline: empty world, neutral player only
         var modulesToCome = new java.util.LinkedHashSet<Integer>();
         var partsToCome = new java.util.LinkedHashSet<>(logic.saveParts().keySet());

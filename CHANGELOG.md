@@ -77,6 +77,11 @@ waits on one. Nothing to change.
 A banner or a status line set before the match is booted (`DukeGame.setBanner`, `setStatus`) is shown from its first
 frame rather than lost. Nothing to change.
 
+A save whose count of ids, places or texts does not fit what follows it is refused by name
+(`UnsavedModuleException`), rather than asking for a list of 2^31 or failing with an `IllegalArgumentException`.
+`GameSnapshot.load` still resets the world before it reads: after a refusal, load a fresh world, or the one again.
+Nothing to change.
+
 ## 0.10.1
 
 A thread that ever loaded through an asset manager no longer keeps it alive: the per-thread loaders and locators are

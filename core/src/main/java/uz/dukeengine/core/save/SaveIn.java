@@ -144,8 +144,17 @@ public final class SaveIn {
         }
     }
 
-    public List<ObjectId> readIds() {
+    /** How many values follow, refused unless there are that many: a count written wrong must not ask for 2^31. */
+    private int readCount() {
         int count = readInt();
+        if (count < 0 || count > words.length - next) {
+            throw refused("value " + next + " counts " + count + " values, with " + (words.length - next) + " left");
+        }
+        return count;
+    }
+
+    public List<ObjectId> readIds() {
+        int count = readCount();
         var ids = new ArrayList<ObjectId>(count);
         for (int i = 0; i < count; i++) {
             ids.add(readId());
@@ -154,7 +163,7 @@ public final class SaveIn {
     }
 
     public List<Coord3D> readPlaces() {
-        int count = readInt();
+        int count = readCount();
         var places = new ArrayList<Coord3D>(count);
         for (int i = 0; i < count; i++) {
             places.add(readPlace());
@@ -163,7 +172,7 @@ public final class SaveIn {
     }
 
     public List<String> readStrings() {
-        int count = readInt();
+        int count = readCount();
         var strings = new ArrayList<String>(count);
         for (int i = 0; i < count; i++) {
             strings.add(readString());
