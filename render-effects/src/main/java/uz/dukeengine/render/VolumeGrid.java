@@ -16,7 +16,7 @@ import java.util.List;
  * still holds where it was and only the new row is captured. A fixed volume's first cell is 0.
  *
  * <p>The atlas is a 2D texture {@code nx * ny * 4} texels wide and {@code nz} high: a probe's four coefficients side by
- * side, the probe's validity in the first one's alpha.
+ * side; in the first one's alpha 1 for a valid probe, in the second's 1 for one inside a wall (both 0 until captured).
  *
  * @param origin  the first probe's place
  * @param spacing the distance between neighbouring probes

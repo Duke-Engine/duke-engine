@@ -76,6 +76,8 @@ public final class VolumeCapture {
     private static final int SUN_MAP = 1024;
     /** The sun's map is drawn again once the sun has turned this far, in cosine: half a degree. */
     private static final float SUN_STEP = FastMath.cos(0.5f * FastMath.DEG_TO_RAD);
+    /** How much wider than the volume's reach the sun's map is drawn: a cascade moves a fifth of its reach before it is drawn again. */
+    private static final float SUN_MARGIN = 1.2f;
     /**
      * How far a probe sees, at least and in spacings; past it is sky. shortcut: a room wider than this shows the sky
      * through its far wall, raise it or fill a miss from the volume when interiors measure it.
@@ -107,7 +109,8 @@ public final class VolumeCapture {
     private final Vector3f[] at = new Vector3f[BATCH];
     private final Vector4f[] lightData = new Vector4f[MOST_LIGHTS * 3];
     private final Vector3f sunWay = new Vector3f();
-    private VolumeGrid sunGrid;
+    private final Vector3f sunCentre = new Vector3f();
+    private float sunRadius;
     private boolean sunDirty = true;
     private int draws;
 
@@ -206,6 +209,11 @@ public final class VolumeCapture {
         var previousBuffer = renderer.getCurrentFrameBuffer();
         renderer.setFrameBuffer(atlas);
         renderer.setBackgroundColor(ColorRGBA.BlackNoAlpha);
+        if (probes.size() == grid.probes()) {
+            tile(0, 0, grid.atlasWidth(), grid.atlasHeight());
+            renderer.clearBuffers(true, false, false);
+            probes = List.of();
+        }
         for (var probe : probes) {
             int[] texel = grid.texel(probe[0], probe[1], probe[2], 0);
             tile(texel[0], texel[1], 4, 1);
@@ -423,18 +431,21 @@ public final class VolumeCapture {
         shade.setVector3("SunColour", new Vector3f(colour.r, colour.g, colour.b));
         var way = sun.getDirection().normalize();
         shade.setVector3("SunDirection", way);
-        if (!sunDirty && sameBox(grid, sunGrid) && way.dot(sunWay) >= SUN_STEP) {
-            return;
-        }
-        sunDirty = false;
-        sunGrid = grid;
-        sunWay.set(way);
         // The volume's box and as far as its probes see past it, from twice its size back toward the sun, for what shades it from outside.
         var counts = grid.counts();
         var low = grid.origin().subtract(far, far, far);
         var high = grid.probe(counts[0] - 1, counts[1] - 1, counts[2] - 1).addLocal(far, far, far);
         var centre = low.add(high).multLocal(0.5f);
-        float radius = high.subtract(low).length() * 0.5f;
+        float needed = high.subtract(low).length() * 0.5f;
+        // A map drawn a margin wider still holds a cascade moved a few cells: not drawn again at every cell it follows the eye.
+        if (!sunDirty && centre.distance(sunCentre) + needed <= sunRadius && way.dot(sunWay) >= SUN_STEP) {
+            return;
+        }
+        sunDirty = false;
+        sunWay.set(way);
+        float radius = needed * SUN_MARGIN;
+        sunCentre.set(centre);
+        sunRadius = radius;
         sunCamera.setFrustum(0f, 3f * radius, -radius, radius, radius, -radius);
         sunCamera.setLocation(centre.subtract(way.mult(2f * radius)));
         sunCamera.lookAtDirection(way, Math.abs(way.y) > 0.99f ? Vector3f.UNIT_Z : Vector3f.UNIT_Y);
@@ -461,10 +472,6 @@ public final class VolumeCapture {
         shade.setMatrix4("SunMatrix", sunCamera.getViewProjectionMatrix().clone());
         // Out along the normal by two texels, and a texel's worth of depth toward the sun (the map's depth runs linearly over 3 radii).
         shade.setVector2("SunBias", new Vector2f(2f * texel, texel / (3f * radius)));
-    }
-
-    private static boolean sameBox(VolumeGrid a, VolumeGrid b) {
-        return b != null && a.origin().equals(b.origin()) && a.spacing() == b.spacing() && Arrays.equals(a.counts(), b.counts());
     }
 
     /**
