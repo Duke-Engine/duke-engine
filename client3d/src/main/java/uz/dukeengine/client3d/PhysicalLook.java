@@ -20,6 +20,7 @@ import uz.dukeengine.render.PictureSettings;
 import uz.dukeengine.render.RoomProbes;
 import uz.dukeengine.render.SkyProbe;
 import uz.dukeengine.render.TaaFilter;
+import uz.dukeengine.render.VolumeLighting;
 
 /**
  * What {@link Visuals#physicallyBased} adds to a scene: the light physically based materials take their ambient from,
@@ -43,6 +44,7 @@ final class PhysicalLook {
     private final HeightFogFilter fog;
     private final TaaFilter taa;
     private final RoomProbes rooms;
+    private final VolumeLighting volumes;
     private LightProbe probe;
 
     PhysicalLook(AssetManager assets, RenderManager renderManager, ViewPort view, Node root, SceneLight light, PictureSettings picture) {
@@ -76,6 +78,17 @@ final class PhysicalLook {
         } else if (picture.autoInstancing()) {
             LOG.warning("this GPU cannot draw instances: every model is a call of its own");
         }
+        // After the clusters and the rest, before the filters: the volumes capture the scene as the view draws it.
+        boolean volumesRun = picture.irradianceVolume() && VolumeLighting.supported(caps);
+        if (volumesRun) {
+            volumes = new VolumeLighting(assets, root);
+            view.addProcessor(volumes);
+        } else {
+            volumes = null;
+            if (picture.irradianceVolume()) {
+                LOG.warning("this GPU cannot capture irradiance volumes (GLSL 1.50, multiple render targets, float textures): the light probes light the bounce, and screen-space GI if it is on");
+            }
+        }
         bake(light);
         light.shadows().drawnAs(picture, caps);
         var finishing = new ArrayList<Filter>();
@@ -83,7 +96,7 @@ final class PhysicalLook {
         if (local != null) {
             finishing.add(local);
         }
-        finishing.addAll(PictureChain.filters(picture));
+        finishing.addAll(PictureChain.filters(volumesRun ? picture : picture.withIrradianceVolume(false)));
         // The fog is in the chain only when the picture asks for it; the sun's cascades it reads are found by SunShadows.
         this.fog = finishing.stream().filter(HeightFogFilter.class::isInstance).map(HeightFogFilter.class::cast)
                 .findFirst().orElse(null);
@@ -116,6 +129,11 @@ final class PhysicalLook {
     /** The rooms lit by probes of their own ({@link Duke3D#roomProbe}): placed, and baked at each frame's {@link RoomProbes#update}. */
     RoomProbes rooms() {
         return rooms;
+    }
+
+    /** The irradiance volumes the game's {@link Duke3D#giVolume} and {@link Duke3D#outdoorGi} give; null where they are not drawn. */
+    VolumeLighting volumes() {
+        return volumes;
     }
 
     /**

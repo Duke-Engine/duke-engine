@@ -34,6 +34,7 @@ import com.jme3.scene.shape.Box;
 import com.jme3.scene.shape.Quad;
 import com.jme3.scene.shape.Sphere;
 import com.jme3.system.AppSettings;
+import com.jme3.system.JmeContext;
 import com.jme3.texture.FrameBuffer;
 import com.jme3.texture.Image;
 import com.jme3.texture.Texture;
@@ -103,6 +104,7 @@ import uz.dukeengine.render.Water;
  * cost a frame on a VOLUME line) and show-gi (the same, the picture the volumes' diffuse light alone through the rest of the chain); in the scene water, a lake with a sloping bottom, boxes about 0.6, 3.4 and 5 metres down, a pier, a pillar and a buoy, the words low (the camera at the water's level, looking across), glint (the same with the sun low over the far shore), over (the camera over the lake, which fills most of the picture, for pricing), pair (the waves still, and a second shot a frame after the first, to tell what flickers), shore, prop (close on a pillar and its reflection) and no-water (the lake with no water over it, to price it), output folder. {@code -Dbench.models=<folder>} dresses the scenes
  * in real models ({@code <folder>/<name>/out/<name>.glb}); without it they are made of boxes. With an atmosphere the
  * CSV line has two more columns: the last sky's painting (off the frame) and probe baking (on it), in milliseconds.
+ * {@code -Dbench.hidden=true} draws with no window shown (an off-screen surface), so that it runs, and writes its picture, while the screen is locked.
  */
 public final class RenderBench extends SimpleApplication {
 
@@ -116,6 +118,8 @@ public final class RenderBench extends SimpleApplication {
     private static final float SHUTTER = 0.5f;
     /** The strength of the vignette of the word {@code vignette}. */
     private static final float VIGNETTE = 0.4f;
+    /** The scenes {@link #giVolumes} lays volumes over. */
+    private static final List<String> VOLUME_SCENES = List.of("workshop", "interior", "bleed", "outdoor");
     /** The white room's albedo. */
     private static final float WHITE_ROOM = 0.8f;
 
@@ -176,7 +180,7 @@ public final class RenderBench extends SimpleApplication {
         this.picture = settings(scene, label);
         this.asked = words(label);
         this.out = out;
-        this.warmup = giVolume(asked) ? GI_WARMUP : WARMUP;
+        this.warmup = picture.irradianceVolume() ? GI_WARMUP : WARMUP;
     }
 
     public static void main(String[] args) throws IOException {
@@ -193,12 +197,23 @@ public final class RenderBench extends SimpleApplication {
         app.setSettings(settings);
         app.setShowSettings(false);
         app.setPauseOnLostFocus(false);
-        app.start();
+        // -Dbench.hidden=true: no window, as the game's -Dduke.hidden.
+        app.start(Boolean.getBoolean("bench.hidden") ? JmeContext.Type.OffscreenSurface : JmeContext.Type.Display);
     }
 
     /** Whether the words ask for irradiance volumes: gi-volume, or show-gi which shows their light. */
     static boolean giVolume(List<String> words) {
         return words.contains("gi-volume") || words.contains("show-gi");
+    }
+
+    /**
+     * Whether the picture has irradiance volumes: the words gi-volume and show-gi ask, and so does a quality step that has them
+     * (High, Epic) in a scene that has a place for them (see {@link #giVolumes}). The other words stay as they were priced,
+     * without them: {@link PictureSettings#FULL} has them on, and a game gives the volumes, which the bench does by scene.
+     */
+    private static boolean volumes(String scene, List<String> words, PictureSettings base) {
+        boolean quality = words.stream().anyMatch(word -> word.startsWith("quality-"));
+        return giVolume(words) || quality && base.irradianceVolume() && VOLUME_SCENES.contains(scene);
     }
 
     /** The words of a label, {@code cinematic} (a lens in focus, a shutter, the warm grade and a vignette) spelled out. */
@@ -227,7 +242,7 @@ public final class RenderBench extends SimpleApplication {
                 full.shafts() && !left.contains("no-shafts"), full.reflections() && !left.contains("no-ssr"),
                 lens(scene, left), left.stream().filter(word -> word.startsWith("lut-")).map(word -> "Common/Luts/" + word.substring(4) + ".png")
                         .findFirst().orElse(null), left.contains("vignette") ? VIGNETTE : 0f, full.clusteredLights() && !left.contains("no-clusters"),
-                full.screenSpaceGi() && !left.contains("no-ssgi") && !giVolume(left), scene.equals("water") && !left.contains("no-water"),
+                full.screenSpaceGi() && !left.contains("no-ssgi"), volumes(scene, left, full), scene.equals("water") && !left.contains("no-water"),
                 full.autoInstancing() && !left.contains("no-instancing"), full.autoLod() && !left.contains("no-lod"), full.occlusionCulling() && !left.contains("no-occlusion"));
     }
 
@@ -1568,8 +1583,11 @@ public final class RenderBench extends SimpleApplication {
             clusters = new ClusteredLights();
             viewPort.addProcessor(clusters);
         }
-        if (giVolume(asked) && VolumeLighting.supported(renderer.getCaps())) {
+        if (picture.irradianceVolume() && VolumeLighting.supported(renderer.getCaps())) {
             giVolumes();
+        } else {
+            // As the client does: a GPU without the volumes keeps the screen-space bounce.
+            picture = picture.withIrradianceVolume(false);
         }
         if (picture.lens().depthOfField() && asked.stream().noneMatch(word -> word.startsWith("focus-"))) {
             picture = picture.withLens(picture.lens().withFocus(focusOn()));

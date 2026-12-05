@@ -561,6 +561,28 @@ public final class Duke3D {
         return probe;
     }
 
+    /**
+     * A volume of irradiance probes {@code spacing} metres apart over the box {@code min} to {@code max} (the world's
+     * coordinates, as a {@link SceneLayer}'s are), lit by what the scene holds as it is drawn: the diffuse bounce of light
+     * there does not depend on where the camera looks. A few probes are captured each frame, so a new volume fills in over
+     * a moment. The game says where volumes are; {@link GiVolume#dirty} when something in one moves. From any thread. Without
+     * {@link Visuals#physicallyBased}, or {@link uz.dukeengine.render.PictureSettings#irradianceVolume} (it is on from
+     * {@link uz.dukeengine.render.Quality#HIGH}), or a GPU that can draw them, it does nothing.
+     */
+    public GiVolume giVolume(com.jme3.math.Vector3f min, com.jme3.math.Vector3f max, float spacing) {
+        var volume = new GiVolume(this, min, max, spacing);
+        later(client -> client.giVolume(volume));
+        return volume;
+    }
+
+    /**
+     * Turns on or off the volumes that follow the eye out of doors: two cascades, 4 and 16 metres between probes, which
+     * light what no {@link #giVolume} does. From any thread; nothing where {@link #giVolume} would do nothing.
+     */
+    public void outdoorGi(boolean on) {
+        later(client -> client.outdoorGi(on));
+    }
+
     /** Every {@link #roomProbe} baked again at the next frame: after the game switches its lamps on or off. From any thread. */
     public void relightRoomProbes() {
         later(DukeRtsApp::relightRoomProbes);

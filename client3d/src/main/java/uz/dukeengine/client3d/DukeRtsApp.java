@@ -30,6 +30,7 @@ import uz.dukeengine.game.DukeGame;
 import uz.dukeengine.core.view.UnitView;
 import uz.dukeengine.core.view.WorldSnapshot;
 import uz.dukeengine.combat.message.CombatOrder;
+import uz.dukeengine.render.IrradianceVolume;
 
 /**
  * The 3D presentation of a {@link DukeGame}: renders the simulation with
@@ -837,6 +838,22 @@ final class DukeRtsApp extends SimpleApplication {
     void roomProbe(RoomProbe probe) {
         if (physicalLook != null) {
             probe.room = physicalLook.rooms().place(probe.centre, probe.halfExtents, probe.enclosed);
+        }
+    }
+
+    /** A volume placed — see {@link Duke3D#giVolume}; none without volumes in the picture. */
+    void giVolume(GiVolume handle) {
+        if (physicalLook != null && physicalLook.volumes() != null) {
+            handle.lighting = physicalLook.volumes();
+            handle.volume = IrradianceVolume.fixed(handle.min, handle.max, handle.spacing);
+            handle.lighting.add(handle.volume);
+        }
+    }
+
+    /** See {@link Duke3D#outdoorGi}. */
+    void outdoorGi(boolean on) {
+        if (physicalLook != null && physicalLook.volumes() != null) {
+            physicalLook.volumes().outdoors(on);
         }
     }
 

@@ -35,6 +35,10 @@ package uz.dukeengine.render;
  *                         each light on each thing it reaches
  * @param screenSpaceGi    the light that bounces once off what the screen shows lights the surfaces near it, in their own colour
  *                         ({@link SsgiFilter}): a red wall tints the floor by it, the shade side of a thing in low sun is not black
+ * @param irradianceVolume the bounce that does not depend on where the camera looks: probes of irradiance over the world, a few
+ *                         captured each frame, read by the physically based materials per pixel ({@link VolumeLighting}); the game
+ *                         gives the volumes. Where it runs it replaces {@code screenSpaceGi}, whose filter is then not in the chain
+ *                         ({@link PictureChain}); a GPU that cannot run it keeps the screen-space bounce, if that is on
  * @param water            the {@link Water} in the scene is drawn over the picture, refracting it ({@link WaterFilter}); off, the chain has
  *                         no such filter and no pass for it, which is what a game without water wants
  * @param autoInstancing   the solid things that share a mesh and a material are drawn as one instanced call, each pass, whatever the game
@@ -47,7 +51,7 @@ package uz.dukeengine.render;
 public record PictureSettings(boolean ambientOcclusion, boolean bloom, AntiAliasing antiAliasing, float exposure, boolean atmosphere,
         boolean softShadows, boolean contactShadows, int localShadows, float occlusionRadius,
         boolean autoExposure, float fogDensity, float fogFalloff, boolean shafts, boolean reflections,
-        Lens lens, String lut, float vignette, boolean clusteredLights, boolean screenSpaceGi, boolean water, boolean autoInstancing, boolean autoLod, boolean occlusionCulling) {
+        Lens lens, String lut, float vignette, boolean clusteredLights, boolean screenSpaceGi, boolean irradianceVolume, boolean water, boolean autoInstancing, boolean autoLod, boolean occlusionCulling) {
 
     public PictureSettings {
         if (!(occlusionRadius > 0f)) {
@@ -67,113 +71,119 @@ public record PictureSettings(boolean ambientOcclusion, boolean bloom, AntiAlias
      * between a wall and a floor, a doorway, the underside of a table.
      */
     public static final PictureSettings FULL = new PictureSettings(true, true, AntiAliasing.TAA, 0.7f, false, true, true, 4, 0.75f, false, 0f, 0.06f, true, true,
-            Lens.OFF, null, 0f, true, true, false, true, true, true);
+            Lens.OFF, null, 0f, true, true, true, false, true, true, true);
 
     /** These settings with the atmosphere on or off. */
     public PictureSettings withAtmosphere(boolean on) {
         return new PictureSettings(ambientOcclusion, bloom, antiAliasing, exposure, on, softShadows, contactShadows, localShadows,
-                occlusionRadius, autoExposure, fogDensity, fogFalloff, shafts, reflections, lens, lut, vignette, clusteredLights, screenSpaceGi, water, autoInstancing, autoLod, occlusionCulling);
+                occlusionRadius, autoExposure, fogDensity, fogFalloff, shafts, reflections, lens, lut, vignette, clusteredLights, screenSpaceGi, irradianceVolume, water, autoInstancing, autoLod, occlusionCulling);
     }
 
     /** These settings with this many lights allowed a shadow, none for 0. */
     public PictureSettings withLocalShadows(int budget) {
         return new PictureSettings(ambientOcclusion, bloom, antiAliasing, exposure, atmosphere, softShadows, contactShadows,
-                Math.max(0, budget), occlusionRadius, autoExposure, fogDensity, fogFalloff, shafts, reflections, lens, lut, vignette, clusteredLights, screenSpaceGi, water, autoInstancing, autoLod, occlusionCulling);
+                Math.max(0, budget), occlusionRadius, autoExposure, fogDensity, fogFalloff, shafts, reflections, lens, lut, vignette, clusteredLights, screenSpaceGi, irradianceVolume, water, autoInstancing, autoLod, occlusionCulling);
     }
 
     /** These settings with creases darkened by what stands this far (world units) from them. */
     public PictureSettings withOcclusionRadius(float radius) {
         return new PictureSettings(ambientOcclusion, bloom, antiAliasing, exposure, atmosphere, softShadows, contactShadows,
-                localShadows, radius, autoExposure, fogDensity, fogFalloff, shafts, reflections, lens, lut, vignette, clusteredLights, screenSpaceGi, water, autoInstancing, autoLod, occlusionCulling);
+                localShadows, radius, autoExposure, fogDensity, fogFalloff, shafts, reflections, lens, lut, vignette, clusteredLights, screenSpaceGi, irradianceVolume, water, autoInstancing, autoLod, occlusionCulling);
     }
 
     /** These settings with the picture this bright before the tone curve. */
     public PictureSettings withExposure(float value) {
         return new PictureSettings(ambientOcclusion, bloom, antiAliasing, value, atmosphere, softShadows, contactShadows,
-                localShadows, occlusionRadius, autoExposure, fogDensity, fogFalloff, shafts, reflections, lens, lut, vignette, clusteredLights, screenSpaceGi, water, autoInstancing, autoLod, occlusionCulling);
+                localShadows, occlusionRadius, autoExposure, fogDensity, fogFalloff, shafts, reflections, lens, lut, vignette, clusteredLights, screenSpaceGi, irradianceVolume, water, autoInstancing, autoLod, occlusionCulling);
     }
 
     /** These settings with the eye adapting to the picture, or not. */
     public PictureSettings withAutoExposure(boolean on) {
         return new PictureSettings(ambientOcclusion, bloom, antiAliasing, exposure, atmosphere, softShadows, contactShadows,
-                localShadows, occlusionRadius, on, fogDensity, fogFalloff, shafts, reflections, lens, lut, vignette, clusteredLights, screenSpaceGi, water, autoInstancing, autoLod, occlusionCulling);
+                localShadows, occlusionRadius, on, fogDensity, fogFalloff, shafts, reflections, lens, lut, vignette, clusteredLights, screenSpaceGi, irradianceVolume, water, autoInstancing, autoLod, occlusionCulling);
     }
 
     /** These settings with fog of this density at height 0 that thins by {@code falloff} per unit of height; 0 density, none. */
     public PictureSettings withFog(float density, float falloff) {
         return new PictureSettings(ambientOcclusion, bloom, antiAliasing, exposure, atmosphere, softShadows, contactShadows,
-                localShadows, occlusionRadius, autoExposure, density, falloff, shafts, reflections, lens, lut, vignette, clusteredLights, screenSpaceGi, water, autoInstancing, autoLod, occlusionCulling);
+                localShadows, occlusionRadius, autoExposure, density, falloff, shafts, reflections, lens, lut, vignette, clusteredLights, screenSpaceGi, irradianceVolume, water, autoInstancing, autoLod, occlusionCulling);
     }
 
     /** These settings with the sun's shafts through the fog, or not. */
     public PictureSettings withShafts(boolean on) {
         return new PictureSettings(ambientOcclusion, bloom, antiAliasing, exposure, atmosphere, softShadows, contactShadows,
-                localShadows, occlusionRadius, autoExposure, fogDensity, fogFalloff, on, reflections, lens, lut, vignette, clusteredLights, screenSpaceGi, water, autoInstancing, autoLod, occlusionCulling);
+                localShadows, occlusionRadius, autoExposure, fogDensity, fogFalloff, on, reflections, lens, lut, vignette, clusteredLights, screenSpaceGi, irradianceVolume, water, autoInstancing, autoLod, occlusionCulling);
     }
 
     /** These settings with the reflections of the picture in glossy surfaces, or not. */
     public PictureSettings withReflections(boolean on) {
         return new PictureSettings(ambientOcclusion, bloom, antiAliasing, exposure, atmosphere, softShadows, contactShadows,
-                localShadows, occlusionRadius, autoExposure, fogDensity, fogFalloff, shafts, on, lens, lut, vignette, clusteredLights, screenSpaceGi, water, autoInstancing, autoLod, occlusionCulling);
+                localShadows, occlusionRadius, autoExposure, fogDensity, fogFalloff, shafts, on, lens, lut, vignette, clusteredLights, screenSpaceGi, irradianceVolume, water, autoInstancing, autoLod, occlusionCulling);
     }
 
     /** These settings with edges smoothed this way. */
     public PictureSettings withAntiAliasing(AntiAliasing mode) {
         return new PictureSettings(ambientOcclusion, bloom, mode, exposure, atmosphere, softShadows, contactShadows,
-                localShadows, occlusionRadius, autoExposure, fogDensity, fogFalloff, shafts, reflections, lens, lut, vignette, clusteredLights, screenSpaceGi, water, autoInstancing, autoLod, occlusionCulling);
+                localShadows, occlusionRadius, autoExposure, fogDensity, fogFalloff, shafts, reflections, lens, lut, vignette, clusteredLights, screenSpaceGi, irradianceVolume, water, autoInstancing, autoLod, occlusionCulling);
     }
 
     /** These settings with the camera focused and its shutter open as {@code camera} says; {@link Lens#OFF}, neither. */
     public PictureSettings withLens(Lens camera) {
         return new PictureSettings(ambientOcclusion, bloom, antiAliasing, exposure, atmosphere, softShadows, contactShadows,
-                localShadows, occlusionRadius, autoExposure, fogDensity, fogFalloff, shafts, reflections, camera, lut, vignette, clusteredLights, screenSpaceGi, water, autoInstancing, autoLod, occlusionCulling);
+                localShadows, occlusionRadius, autoExposure, fogDensity, fogFalloff, shafts, reflections, camera, lut, vignette, clusteredLights, screenSpaceGi, irradianceVolume, water, autoInstancing, autoLod, occlusionCulling);
     }
 
     /** These settings with the colour grade at this asset path (see {@link ColorLut}) after the tone curve; null, none. */
     public PictureSettings withLut(String path) {
         return new PictureSettings(ambientOcclusion, bloom, antiAliasing, exposure, atmosphere, softShadows, contactShadows,
-                localShadows, occlusionRadius, autoExposure, fogDensity, fogFalloff, shafts, reflections, lens, path, vignette, clusteredLights, screenSpaceGi, water, autoInstancing, autoLod, occlusionCulling);
+                localShadows, occlusionRadius, autoExposure, fogDensity, fogFalloff, shafts, reflections, lens, path, vignette, clusteredLights, screenSpaceGi, irradianceVolume, water, autoInstancing, autoLod, occlusionCulling);
     }
 
     /** These settings with the corners darkened by this much, 0 to 1; 0, not at all. */
     public PictureSettings withVignette(float strength) {
         return new PictureSettings(ambientOcclusion, bloom, antiAliasing, exposure, atmosphere, softShadows, contactShadows,
-                localShadows, occlusionRadius, autoExposure, fogDensity, fogFalloff, shafts, reflections, lens, lut, strength, clusteredLights, screenSpaceGi, water, autoInstancing, autoLod, occlusionCulling);
+                localShadows, occlusionRadius, autoExposure, fogDensity, fogFalloff, shafts, reflections, lens, lut, strength, clusteredLights, screenSpaceGi, irradianceVolume, water, autoInstancing, autoLod, occlusionCulling);
     }
 
     /** These settings with one bounce of the picture's light lighting what is near it, or not. */
     public PictureSettings withScreenSpaceGi(boolean on) {
         return new PictureSettings(ambientOcclusion, bloom, antiAliasing, exposure, atmosphere, softShadows, contactShadows,
-                localShadows, occlusionRadius, autoExposure, fogDensity, fogFalloff, shafts, reflections, lens, lut, vignette, clusteredLights, on, water, autoInstancing, autoLod, occlusionCulling);
+                localShadows, occlusionRadius, autoExposure, fogDensity, fogFalloff, shafts, reflections, lens, lut, vignette, clusteredLights, on, irradianceVolume, water, autoInstancing, autoLod, occlusionCulling);
+    }
+
+    /** These settings with irradiance volumes lighting the world, or not. */
+    public PictureSettings withIrradianceVolume(boolean on) {
+        return new PictureSettings(ambientOcclusion, bloom, antiAliasing, exposure, atmosphere, softShadows, contactShadows,
+                localShadows, occlusionRadius, autoExposure, fogDensity, fogFalloff, shafts, reflections, lens, lut, vignette, clusteredLights, screenSpaceGi, on, water, autoInstancing, autoLod, occlusionCulling);
     }
 
     /** These settings with the spot and point lights drawn from clusters in one pass, or a pass for each. */
     public PictureSettings withClusteredLights(boolean on) {
         return new PictureSettings(ambientOcclusion, bloom, antiAliasing, exposure, atmosphere, softShadows, contactShadows,
-                localShadows, occlusionRadius, autoExposure, fogDensity, fogFalloff, shafts, reflections, lens, lut, vignette, on, screenSpaceGi, water, autoInstancing, autoLod, occlusionCulling);
+                localShadows, occlusionRadius, autoExposure, fogDensity, fogFalloff, shafts, reflections, lens, lut, vignette, on, screenSpaceGi, irradianceVolume, water, autoInstancing, autoLod, occlusionCulling);
     }
 
     /** These settings with the water of the scene drawn, or not. */
     public PictureSettings withWater(boolean on) {
         return new PictureSettings(ambientOcclusion, bloom, antiAliasing, exposure, atmosphere, softShadows, contactShadows,
-                localShadows, occlusionRadius, autoExposure, fogDensity, fogFalloff, shafts, reflections, lens, lut, vignette, clusteredLights, screenSpaceGi, on, autoInstancing, autoLod, occlusionCulling);
+                localShadows, occlusionRadius, autoExposure, fogDensity, fogFalloff, shafts, reflections, lens, lut, vignette, clusteredLights, screenSpaceGi, irradianceVolume, on, autoInstancing, autoLod, occlusionCulling);
     }
 
     /** These settings with identical solid things drawn in one instanced call, or a call for each. */
     public PictureSettings withAutoInstancing(boolean on) {
         return new PictureSettings(ambientOcclusion, bloom, antiAliasing, exposure, atmosphere, softShadows, contactShadows,
-                localShadows, occlusionRadius, autoExposure, fogDensity, fogFalloff, shafts, reflections, lens, lut, vignette, clusteredLights, screenSpaceGi, water, on, autoLod, occlusionCulling);
+                localShadows, occlusionRadius, autoExposure, fogDensity, fogFalloff, shafts, reflections, lens, lut, vignette, clusteredLights, screenSpaceGi, irradianceVolume, water, on, autoLod, occlusionCulling);
     }
 
     /** These settings with what is small on the screen drawn with fewer triangles, or every mesh as it was given. */
     public PictureSettings withAutoLod(boolean on) {
         return new PictureSettings(ambientOcclusion, bloom, antiAliasing, exposure, atmosphere, softShadows, contactShadows,
-                localShadows, occlusionRadius, autoExposure, fogDensity, fogFalloff, shafts, reflections, lens, lut, vignette, clusteredLights, screenSpaceGi, water, autoInstancing, on, occlusionCulling);
+                localShadows, occlusionRadius, autoExposure, fogDensity, fogFalloff, shafts, reflections, lens, lut, vignette, clusteredLights, screenSpaceGi, irradianceVolume, water, autoInstancing, on, occlusionCulling);
     }
 
     /** These settings with what is hidden behind something else left out, or everything in the view drawn. */
     public PictureSettings withOcclusionCulling(boolean on) {
         return new PictureSettings(ambientOcclusion, bloom, antiAliasing, exposure, atmosphere, softShadows, contactShadows,
-                localShadows, occlusionRadius, autoExposure, fogDensity, fogFalloff, shafts, reflections, lens, lut, vignette, clusteredLights, screenSpaceGi, water, autoInstancing, autoLod, on);
+                localShadows, occlusionRadius, autoExposure, fogDensity, fogFalloff, shafts, reflections, lens, lut, vignette, clusteredLights, screenSpaceGi, irradianceVolume, water, autoInstancing, autoLod, on);
     }
 }

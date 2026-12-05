@@ -11,9 +11,9 @@ public enum Quality {
     LOW,
     /** Ambient occlusion and contact shadows, two local lights with shadows, still FXAA. */
     MEDIUM,
-    /** Temporal anti-aliasing, soft sun shadows, reflections and the shafts, four local shadows. */
+    /** Temporal anti-aliasing, soft sun shadows, reflections and the shafts, four local shadows, the irradiance volumes. */
     HIGH,
-    /** Everything: the bounce of light (screen-space GI) and eight local shadows. */
+    /** Everything: eight local shadows. The volumes are the bounce of light on High and Epic; screen-space GI is on neither. */
     EPIC;
 
     /** The settings of this step. */
@@ -22,12 +22,12 @@ public enum Quality {
         return switch (this) {
             case LOW -> new PictureSettings(false, true, AntiAliasing.FXAA, full.exposure(), full.atmosphere(), false, false, 0,
                     full.occlusionRadius(), full.autoExposure(), full.fogDensity(), full.fogFalloff(), false, false, full.lens(), full.lut(),
-                    full.vignette(), true, false, full.water(), true, true, true);
+                    full.vignette(), true, false, false, full.water(), true, true, true);
             case MEDIUM -> new PictureSettings(true, true, AntiAliasing.FXAA, full.exposure(), full.atmosphere(), false, true, 2,
                     full.occlusionRadius(), full.autoExposure(), full.fogDensity(), full.fogFalloff(), false, false, full.lens(), full.lut(),
-                    full.vignette(), true, false, full.water(), true, true, true);
+                    full.vignette(), true, false, false, full.water(), true, true, true);
             case HIGH -> full.withScreenSpaceGi(false);
-            case EPIC -> full.withLocalShadows(8);
+            case EPIC -> full.withScreenSpaceGi(false).withLocalShadows(8);
         };
     }
 }

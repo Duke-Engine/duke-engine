@@ -21,7 +21,7 @@ class PictureChainTest {
 
     @Test
     void ambientOcclusionOffLeavesNoOcclusionFilter() {
-        var off = new PictureSettings(false, true, AntiAliasing.TAA, 0.7f, false, true, true, 4, 0.75f, false, 0f, 0.06f, true, true, Lens.OFF, null, 0f, true, true, false, true, true, true);
+        var off = new PictureSettings(false, true, AntiAliasing.TAA, 0.7f, false, true, true, 4, 0.75f, false, 0f, 0.06f, true, true, Lens.OFF, null, 0f, true, true, true, false, true, true, true);
         assertTrue(PictureChain.filters(off).stream().noneMatch(GtaoFilter.class::isInstance));
     }
 
@@ -75,12 +75,20 @@ class PictureChainTest {
 
     @Test
     void theBounceIsOneFilterAfterTheOcclusionAndBeforeTheReflectionsAndGoesWhenAskedTo() {
-        var filters = PictureChain.filters(PictureSettings.FULL.withScreenSpaceGi(true).withReflections(true));
+        var filters = PictureChain.filters(PictureSettings.FULL.withIrradianceVolume(false).withScreenSpaceGi(true).withReflections(true));
         assertEquals(1, filters.stream().filter(SsgiFilter.class::isInstance).count());
         int gi = filters.indexOf(filters.stream().filter(SsgiFilter.class::isInstance).findFirst().get());
         assertTrue(filters.indexOf(filters.stream().filter(GtaoFilter.class::isInstance).findFirst().get()) < gi);
         assertTrue(gi < filters.indexOf(filters.stream().filter(SsrFilter.class::isInstance).findFirst().get()));
         assertTrue(PictureChain.filters(PictureSettings.FULL.withScreenSpaceGi(false)).stream().noneMatch(SsgiFilter.class::isInstance));
+    }
+
+    @Test
+    void theVolumesReplaceTheScreenSpaceBounceAndAGpuWithoutThemKeepsIt() {
+        var settings = PictureSettings.FULL.withScreenSpaceGi(true).withIrradianceVolume(true);
+        assertTrue(PictureChain.filters(settings).stream().noneMatch(SsgiFilter.class::isInstance));
+        // What a client whose GPU cannot run the volumes asks for.
+        assertEquals(1, PictureChain.filters(settings.withIrradianceVolume(false)).stream().filter(SsgiFilter.class::isInstance).count());
     }
 
     @Test
