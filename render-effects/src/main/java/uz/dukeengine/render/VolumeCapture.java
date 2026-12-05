@@ -1,7 +1,9 @@
 package uz.dukeengine.render;
 
 import com.jme3.asset.AssetManager;
+import com.jme3.bounding.BoundingBox;
 import com.jme3.bounding.BoundingSphere;
+import com.jme3.bounding.BoundingVolume;
 import com.jme3.light.AmbientLight;
 import com.jme3.light.DirectionalLight;
 import com.jme3.light.Light;
@@ -427,13 +429,32 @@ public final class VolumeCapture {
             case Geometry geometry -> {
                 var drawn = geometry.getMaterial().getAdditionalRenderState();
                 if (geometry.getQueueBucket() == RenderQueue.Bucket.Opaque && drawn.getBlendMode() == RenderState.BlendMode.Off
-                        && drawn.isDepthWrite()) {
+                        && drawn.isDepthWrite() && seen(geometry.getWorldBound(), reach.getCenter())) {
                     near.add(geometry);
                 }
             }
             case Node node -> node.getChildren().forEach(child -> gather(child, reach));
             default -> { }
         }
+    }
+
+    /**
+     * Whether {@code bound} is as wide as half a texel of a face seen from {@code at}: what is narrower (a tuft of grass a
+     * few metres off, of which a forest has thousands, each a draw here where the picture instances them) cannot change
+     * what a probe sees and is not drawn.
+     */
+    private boolean seen(BoundingVolume bound, Vector3f at) {
+        if (bound == null) {
+            return true;
+        }
+        float size = switch (bound) {
+            case BoundingSphere sphere -> sphere.getRadius();
+            case BoundingBox box -> FastMath.sqrt(box.getXExtent() * box.getXExtent() + box.getYExtent() * box.getYExtent()
+                    + box.getZExtent() * box.getZExtent());
+            default -> Float.MAX_VALUE;
+        };
+        // A face spans tan 45 either side over faceSize texels: half a texel is 1 / faceSize of the distance, about.
+        return size * faceSize >= bound.getCenter().distance(at);
     }
 
     /** Points {@code camera} at cube face {@code face} from {@code at}, so that its pixel (u, v) looks along {@link ShL1#direction}. */
