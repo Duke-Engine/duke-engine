@@ -32,7 +32,8 @@ A host takes from a guest only what a guest says, in its own name — its packet
 `Resent` — and lets go of a guest that sends anything else (a `PeerLeft`, a `SessionHalted`, another's packet); a relay
 found again after the first has gone (`HostTransport.takingResends`) also takes the others' packets a guest held, until
 it says `Resent`. A packet for a frame no peer can be near is ignored, and a seat's leaving is told from a frame in
-play, so one lying guest can no longer stall every machine until frame 2^31. Nothing to change.
+play, so one lying guest can no longer stall every machine until frame 2^31. An order inside a packet
+that names another player is left out, alike on every peer. Nothing to change.
 
 A guest given a silence limit (`MultiplayerSession.setSilenceLimit`, until now the host's alone) lets go of a host that
 has sent nothing for twice it while a frame waits — hung, asleep, off its network with the connection open — once it has

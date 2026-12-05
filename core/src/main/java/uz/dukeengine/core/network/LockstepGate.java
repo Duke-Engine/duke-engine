@@ -524,8 +524,9 @@ public final class LockstepGate {
                 if (packet.frame() < nextFrame) {
                     return; // a frame already run here: a resend's, after the relay moved
                 }
-                history.computeIfAbsent(packet.frame(), f -> new HashMap<>()).put(packet.playerIndex(), packet);
-                scheduler.submit(packet.frame(), packet.playerIndex(), packet.commands());
+                var own = ownOrders(packet);
+                history.computeIfAbsent(packet.frame(), f -> new HashMap<>()).put(packet.playerIndex(), own);
+                scheduler.submit(packet.frame(), packet.playerIndex(), own.commands());
             }
             case PeerLeft left -> {
                 if (left.playerIndex() == localPlayer) {
@@ -567,6 +568,20 @@ public final class LockstepGate {
                 }
             }
         }
+    }
+
+    /**
+     * {@code packet} without the orders it gives in another player's name: a peer orders only his own things. Left out
+     * here, as every peer takes the packet in, so every peer runs the same orders.
+     */
+    private static CommandPacket ownOrders(CommandPacket packet) {
+        var own = packet.commands().stream().filter(command -> command.playerIndex() == packet.playerIndex()).toList();
+        if (own.size() == packet.commands().size()) {
+            return packet;
+        }
+        LOG.warning(() -> "player " + packet.playerIndex() + " gave orders in another's name; left out: "
+                + packet.commands());
+        return new CommandPacket(packet.frame(), packet.playerIndex(), own);
     }
 
     /** Anything from another, through the relay: the relay is still there. */

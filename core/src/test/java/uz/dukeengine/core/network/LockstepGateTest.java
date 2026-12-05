@@ -567,4 +567,25 @@ class LockstepGateTest {
         }
         assertEquals(1, dropped.size(), "silent past twice the limit: let go, once");
     }
+
+    /** A peer's packet that orders another's things in his name: those orders are left out, alike on every peer. */
+    @Test
+    void anOrderInAnothersNameIsLeftOutEverywhere() {
+        var board = new Switchboard();
+        var peers = peers(2, board);
+        for (int turn = 0; turn < 120; turn++) {
+            if (turn == 5) {
+                peers.get(1).gate.issueLocal(new TestCommand.Move(1, List.of(new ObjectId(1)),
+                        new Coord3D(300f, 10f, 0f))); // player 2 ordering player 1's runner
+                peers.get(1).gate.issueLocal(new TestCommand.Move(2, List.of(new ObjectId(2)),
+                        new Coord3D(300f, 20f, 0f)));
+            }
+            stepAll(peers);
+        }
+        assertIdentical(peers, "after an order in another's name");
+        for (var peer : peers) {
+            assertEquals(10f, peer.logic.findObject(new ObjectId(1)).getPosition().x(), 1e-3f, "player 1's ran");
+            assertTrue(peer.logic.findObject(new ObjectId(2)).getPosition().x() > 30f, "player 2's own stood");
+        }
+    }
 }
