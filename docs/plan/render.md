@@ -31,7 +31,7 @@ Costs below are milliseconds per frame at 1080p on one NVIDIA desktop GPU, measu
 | Ground-truth ambient occlusion | `GtaoFilter` | |
 | Screen-space reflections | `SsrFilter` | |
 | Screen-space GI, one bounce | `SsgiFilter` | +0.4..0.6 |
-| Irradiance volumes: the bounce as probes over the world, a few captured a frame (`PictureSettings.irradianceVolume`; the game gives them: `Duke3D.giVolume`, `outdoorGi`); replaces SSGI | `VolumeLighting`, `IrradianceVolume` | refresh at 4 probes a frame 0.38 CPU, 0.59 GPU (workshop); a 1 m room refreshed in ~230 frames |
+| Irradiance volumes: the bounce as probes over the world, a few captured a frame (`PictureSettings.irradianceVolume`; the game gives them: `Duke3D.giVolume`, `outdoorGi`); replaces SSGI | `VolumeLighting`, `IrradianceVolume` | refresh at 4 probes a frame 0.38 CPU, 0.59 GPU (workshop), 1.5..2 GPU (forest, filling); a settled view a quarter of it; a 1 m room refreshed in ~230 frames; a capture eased into the picture over 0.5 s |
 | Height fog and the sun's shafts | `HeightFogFilter` | |
 | Water with refraction and absorption | `Water`, `WaterFilter` | +0.3 (35% of screen), +0.9 (70%) |
 | Mip bloom, ACES, auto exposure, LUT, vignette, depth of field, motion blur | `PictureChain` | |
@@ -64,8 +64,9 @@ cannot run them has the light probes), Epic is High with 8. The bench numbers ab
 - Instancing rewrites every matrix each frame: big still forests are bound by the CPU submitting them.
 - Occlusion answers a frame late; a thing hidden still casts its shadow.
 - The bounce is the irradiance volumes' (multi-bounce, any view), diffuse only: no specular from them, no depth-moment
-  visibility (thin walls are guarded by probe validity alone), emissive surfaces and shadowless lamps aside; materials
-  other than `PBRLighting` (hands' `Lighting.j3md`, `Unshaded`) do not read them. SSGI stays for a game that gives no
+  visibility (thin walls are guarded by probe validity alone), `Unshaded` emitters and shadowless lamps aside; a game's
+  own `SceneBuffers` vertex shader (wind) is drawn into the capture plain, by its colour; materials other than
+  `PBRLighting` (hands' `Lighting.j3md`, `Unshaded`) do not read them. SSGI stays for a game that gives no
   volumes. No ray tracing, no virtual geometry, no virtual shadow maps.
 - Water cannot be seen from under it; the sun's glint on it is not shadowed by the filter.
 - Tested on NVIDIA desktop only; Android and MSAA are not checked.

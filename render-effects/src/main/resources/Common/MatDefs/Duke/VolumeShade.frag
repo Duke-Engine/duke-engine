@@ -115,6 +115,6 @@ void main() {
         light += colour.rgb * max(0.0, dot(normal, lightDir.xyz)) * falloff;
     }
     // PBRLighting's lights are irradiance over pi already; the volume's is irradiance.
-    vec3 bounce = volumeIrradiance(m_Atlas, m_VolumeOrigin, m_VolumeSpacing, m_VolumeCounts, m_VolumeFirst, point, normal).rgb / PI;
+    vec3 bounce = volumeIrradiance(m_Atlas, m_VolumeOrigin, m_VolumeSpacing, m_VolumeCounts, m_VolumeFirst, point, normal, normal).rgb / PI;
     gl_FragColor = vec4(diffuse * (light + bounce) + texelFetch(m_Emissive, pixel, 0).rgb, 0.5);
 }

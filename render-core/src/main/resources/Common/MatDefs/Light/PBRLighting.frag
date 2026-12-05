@@ -417,7 +417,7 @@ void main(){
 
     #ifdef GI_VOLUME
         // The volumes' diffuse light where they hold the pixel; the probes' diffuse light only what they leave, their specular all.
-        vec4 volumeLight = volumesIrradiance(wPosition, normal);
+        vec4 volumeLight = volumesIrradiance(wPosition, norm, normal);
         vec4 probeDiffuse = diffuseColor * (1.0 - volumeLight.a);
     #else
         vec4 probeDiffuse = diffuseColor;

@@ -17,10 +17,12 @@ ivec2 volumeTexel(vec3 cell, vec3 counts, vec3 first) {
     return ivec2(int(slot.x + counts.x * slot.y) * 4, int(slot.z));
 }
 
-// rgb the irradiance at `point` of a surface facing `normal` (unit), a the share of its probes' weight they hold (below 1
+// rgb the irradiance at `point` of a surface facing `normal` (unit, the shading normal), a the share of its probes' weight they hold (below 1
 // while some fade in); all 0 outside the volume or with no probe about it shown, where the caller takes a coarser light.
-vec4 volumeIrradiance(sampler2D atlas, vec3 origin, float spacing, vec3 counts, vec3 first, vec3 point, vec3 normal) {
-    vec3 biased = point + normal * (VOLUME_NORMAL_BIAS * spacing);
+// The probes are weighed and the point pushed off by `surface`, the geometry's own normal: a normal map's detail would make
+// the choice of probes change pixel to pixel and shimmer under TAA's jitter.
+vec4 volumeIrradiance(sampler2D atlas, vec3 origin, float spacing, vec3 counts, vec3 first, vec3 point, vec3 surface, vec3 normal) {
+    vec3 biased = point + surface * (VOLUME_NORMAL_BIAS * spacing);
     vec3 at = (biased - origin) / spacing;
     vec3 base = floor(at);
     if (any(lessThan(base, vec3(0.0))) || any(greaterThanEqual(base + 1.0, counts))) {
@@ -40,7 +42,7 @@ vec4 volumeIrradiance(sampler2D atlas, vec3 origin, float spacing, vec3 counts, 
         vec3 near3 = mix(1.0 - along, along, corner);
         vec3 toProbe = origin + (base + corner) * spacing - biased;
         float length2 = dot(toProbe, toProbe);
-        float facing = length2 < 1e-8 ? 1.0 : max(0.0, dot(toProbe * inversesqrt(length2), normal)) + VOLUME_WRAP;
+        float facing = length2 < 1e-8 ? 1.0 : max(0.0, dot(toProbe * inversesqrt(length2), surface)) + VOLUME_WRAP;
         float weight = near3.x * near3.y * near3.z * facing;
         whole += weight;
         vec4 c0 = texelFetch(atlas, texel, 0);
@@ -78,42 +80,42 @@ uniform bool g_VolumesLit;
 uniform bool g_VolumeShow;
 
 // How much of a point a volume v takes: all of it inside its fade box, falling to nothing across the cell beyond.
-float volumeFade(int v, vec3 point, vec3 normal) {
+float volumeFade(int v, vec3 point, vec3 surface) {
     vec4 grid = g_VolumeGrid[v];
-    vec3 at = (point + normal * (VOLUME_NORMAL_BIAS * grid.w) - grid.xyz) / grid.w;
+    vec3 at = (point + surface * (VOLUME_NORMAL_BIAS * grid.w) - grid.xyz) / grid.w;
     vec3 inside = min(at - g_VolumeFadeLow[v], g_VolumeFadeHigh[v] - at) + 1.0;
     return clamp(min(min(inside.x, inside.y), inside.z), 0.0, 1.0);
 }
 
 // sum with volume v added: it takes its share of what the finer volumes before it left (sum.a), as probeWeights does.
-vec4 volumeAdd(vec4 sum, sampler2D atlas, int v, vec3 point, vec3 normal) {
-    float fade = volumeFade(v, point, normal);
+vec4 volumeAdd(vec4 sum, sampler2D atlas, int v, vec3 point, vec3 surface, vec3 normal) {
+    float fade = volumeFade(v, point, surface);
     if (fade <= 0.0) {
         return sum;
     }
-    vec4 e = volumeIrradiance(atlas, g_VolumeGrid[v].xyz, g_VolumeGrid[v].w, g_VolumeCounts[v], g_VolumeFirst[v], point, normal);
+    vec4 e = volumeIrradiance(atlas, g_VolumeGrid[v].xyz, g_VolumeGrid[v].w, g_VolumeCounts[v], g_VolumeFirst[v], point, surface, normal);
     float share = (1.0 - sum.a) * e.a * fade;
     return vec4(sum.rgb + e.rgb * share, sum.a + share);
 }
 
 // rgb the irradiance the volumes give the point, already weighted by a, the share of it they hold; the light probes
 // light the rest.
-vec4 volumesIrradiance(vec3 point, vec3 normal) {
+vec4 volumesIrradiance(vec3 point, vec3 surface, vec3 normal) {
     vec4 sum = vec4(0.0);
     if (!g_VolumesLit) {
         return sum;
     }
     if (g_VolumeCount > 0) {
-        sum = volumeAdd(sum, g_VolumeAtlas0, 0, point, normal);
+        sum = volumeAdd(sum, g_VolumeAtlas0, 0, point, surface, normal);
     }
     if (g_VolumeCount > 1 && sum.a < 1.0) {
-        sum = volumeAdd(sum, g_VolumeAtlas1, 1, point, normal);
+        sum = volumeAdd(sum, g_VolumeAtlas1, 1, point, surface, normal);
     }
     if (g_VolumeCount > 2 && sum.a < 1.0) {
-        sum = volumeAdd(sum, g_VolumeAtlas2, 2, point, normal);
+        sum = volumeAdd(sum, g_VolumeAtlas2, 2, point, surface, normal);
     }
     if (g_VolumeCount > 3 && sum.a < 1.0) {
-        sum = volumeAdd(sum, g_VolumeAtlas3, 3, point, normal);
+        sum = volumeAdd(sum, g_VolumeAtlas3, 3, point, surface, normal);
     }
     return sum;
 }
