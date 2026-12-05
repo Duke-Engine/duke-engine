@@ -115,7 +115,9 @@ public final class MultiplayerRelay implements AutoCloseable {
     }
 
     /**
-     * Take out a player who has said nothing for {@code limit} — the reference's 60 s — as one whose link closed is.
+     * Take out a player who has said nothing for {@code limit} — the reference's 60 s — as one whose link closed is. Set
+     * it wherever the players set theirs: a player given a limit lets go of a relay silent for twice it, as one waiting
+     * for ever on a silent seat is.
      * {@code Duration.ZERO}, the default, waits for ever.
      */
     public void setSilenceLimit(java.time.Duration limit) {

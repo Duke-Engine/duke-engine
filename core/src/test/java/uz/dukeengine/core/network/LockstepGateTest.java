@@ -519,11 +519,11 @@ class LockstepGateTest {
     }
 
     /**
-     * A guest's wait for its relay is counted from its first frame, not from the lobby — a relay still loading has had
-     * nothing to say — and anything from another, its progress or a line said, is the relay heard.
+     * A guest waits on its relay's silence only once it has heard the relay step — one still loading, however long,
+     * has had nothing to say — counts anything another says through it as heard, and lets it go once.
      */
     @Test
-    void aGuestCountsTheRelaysSilenceFromItsFirstFrame() {
+    void aGuestLetsGoOfItsRelayOnlyAfterHearingItStepAndOnce() {
         long[] now = {0L};
         var dropped = new ArrayList<Integer>();
         var heard = new ArrayList<Consumer<NetMessage>>();
@@ -549,16 +549,22 @@ class LockstepGateTest {
         var logic = new PeerLogic();
         logic.init();
 
-        now[0] = 30_000L; // a long load
+        now[0] = 30_000L;
         guest.beforeStep(logic);
-        assertTrue(dropped.isEmpty(), "the relay let go for the time it took to load");
+        now[0] += 60_000L; // the host loads for a minute more
+        guest.beforeStep(logic);
+        assertTrue(dropped.isEmpty(), "a relay let go before it ever stepped");
+
+        heard.forEach(listener -> listener.accept(new CommandPacket(0, 1, List.of())));
         now[0] += 1_500L;
-        heard.forEach(listener -> listener.accept(new LoadProgress(1, 100)));
+        heard.forEach(listener -> listener.accept(new ChatLine(1, List.of(2), "still here")));
         now[0] += 1_500L;
         guest.beforeStep(logic);
         assertTrue(dropped.isEmpty(), "its word was not heard");
         now[0] += 600L;
-        guest.beforeStep(logic);
-        assertEquals(1, dropped.size(), "silent past twice the limit");
+        for (int turn = 0; turn < 10; turn++) {
+            guest.beforeStep(logic);
+        }
+        assertEquals(1, dropped.size(), "silent past twice the limit: let go, once");
     }
 }

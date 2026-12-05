@@ -34,9 +34,10 @@ it says `Resent`. A packet for a frame no peer can be near is ignored, and a sea
 play, so one lying guest can no longer stall every machine until frame 2^31. Nothing to change.
 
 A guest given a silence limit (`MultiplayerSession.setSilenceLimit`, until now the host's alone) lets go of a host that
-has sent nothing for twice it while a frame waits — hung, asleep, off its network with the connection open — as if its
-link had closed: the game is found again through the next in the seats, or ends, rather than waiting for ever. Nothing
-to change; a game that wants it sets the limit on its guests too.
+has sent nothing for twice it while a frame waits — hung, asleep, off its network with the connection open — once it has
+heard the host step, as if its link had closed: the game is found again through the next in the seats, or ends, rather
+than waiting for ever. A host still loading is waited for as long as it takes. Nothing to change; a game that wants it
+sets the limit on its guests too — and, through a relay that holds no seat, on the `MultiplayerRelay` as well.
 
 Who has gone silent, and how long to look for a relay found again, are measured on a clock that only goes forward
 (`System.nanoTime`), not the wall clock: a machine's clock set back or on in the middle of a game no longer takes out

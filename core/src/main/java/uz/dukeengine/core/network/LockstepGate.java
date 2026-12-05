@@ -92,6 +92,10 @@ public final class LockstepGate {
     private final long startedAt;
     /** When a packet last came from anyone else: for a guest, whether its relay is still there. */
     private long othersHeardAt;
+    /** For a guest: whether its relay has been heard step — sent a frame's packet — through the transport it has now. */
+    private boolean relayStepped;
+    /** For a guest: whether it has let go of the relay it has now. */
+    private boolean relayDropped;
     /** How long a player may say nothing while a frame waits on him before the relay takes him out; 0 for ever. */
     private long silenceLimitMillis;
     /** Those the relay has declared gone, each once. */
@@ -292,7 +296,9 @@ public final class LockstepGate {
     /**
      * For the relay: take out a player who has sent nothing for {@code millis} while a frame waits on him, as one whose
      * link closed is — the reference's NetworkPlayerTimeoutTime, 60 s. For a guest: let go of a relay that has sent
-     * nothing for twice that while a frame waits. 0, the default, waits for ever.
+     * nothing for twice that while a frame waits, once it has been heard step. A relay that holds no seat ({@code
+     * MultiplayerRelay}) keeps a limit of its own: set it there too wherever its players set one, or a guest lets go
+     * of a relay that is only waiting on someone else. 0, the default, waits for ever.
      */
     public void setSilenceLimit(long millis) {
         this.silenceLimitMillis = Math.max(0L, millis);
@@ -333,7 +339,6 @@ public final class LockstepGate {
                 transport.send(new CommandPacket(frame, localPlayer, List.of()));
             }
             nextSubmitFrame = Math.max(nextSubmitFrame, from + frameDelay);
-            othersHeardAt = Math.max(othersHeardAt, clock.getAsLong()); // a relay still loading has had nothing to say
             primed = true; // after its own echoes: until now this peer did not know which frame its world is at
         }
 
@@ -389,6 +394,8 @@ public final class LockstepGate {
         transport = relay.transport();
         host = relay.relaying();
         othersHeardAt = clock.getAsLong();
+        relayStepped = false;
+        relayDropped = false;
         transport.subscribe(this::receive);
         transport.onLinkLost(lostLinks::add);
         if (host) {
@@ -452,10 +459,11 @@ public final class LockstepGate {
      * ends. Twice, so a relay waiting on someone else's silence takes him out first and is heard again.
      */
     private void letGoOfASilentRelay(int frame) {
-        if (silenceLimitMillis <= 0 || scheduler.isFrameReady(frame)
+        if (silenceLimitMillis <= 0 || !relayStepped || relayDropped || scheduler.isFrameReady(frame)
                 || clock.getAsLong() - othersHeardAt <= 2 * silenceLimitMillis) {
-            return;
+            return; // a relay not yet stepping may be loading still, for as long as it takes
         }
+        relayDropped = true; // once: a transport that cannot let go is not told again every frame
         LOG.warning(() -> "the relay has said nothing for " + (clock.getAsLong() - othersHeardAt) + " ms");
         transport.drop(-1); // a guest's one link, its relay's: named by the transport as it reports it lost
     }
@@ -511,6 +519,7 @@ public final class LockstepGate {
                 }
                 lastHeard.put(packet.playerIndex(), clock.getAsLong());
                 heardFrom(packet.playerIndex());
+                relayStepped |= packet.playerIndex() != localPlayer;
                 highestHeld.merge(packet.playerIndex(), packet.frame(), Math::max);
                 if (packet.frame() < nextFrame) {
                     return; // a frame already run here: a resend's, after the relay moved
