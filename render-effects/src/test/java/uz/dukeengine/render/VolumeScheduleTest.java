@@ -53,7 +53,8 @@ class VolumeScheduleTest {
         var volume = new VolumeSchedule(grid, 1);
         drain(volume, Vector3f.ZERO);
         var seen = new ArrayList<int[]>();
-        for (int frame = 0; frame < grid.probes() / 3; frame++) {
+        // A settled volume's round takes ROUND of the budget a frame, however much is left.
+        for (int frame = 0; frame < grid.probes() / VolumeSchedule.ROUND; frame++) {
             seen.addAll(plan(volume, Vector3f.ZERO, 3, frame));
         }
         assertEquals(grid.probes(), seen.size());
@@ -67,11 +68,11 @@ class VolumeScheduleTest {
         drain(fine, Vector3f.ZERO);
         drain(coarse, Vector3f.ZERO);
         var even = VolumeSchedule.plan(List.of(fine, coarse), Vector3f.ZERO, VolumeSchedule.BUDGET, 0);
-        assertEquals(VolumeSchedule.BUDGET / VolumeSchedule.FINE_COST, even.get(0).size());
+        assertEquals(VolumeSchedule.ROUND / VolumeSchedule.FINE_COST, even.get(0).size());
         assertTrue(even.get(1).isEmpty());
         var odd = VolumeSchedule.plan(List.of(fine, coarse), Vector3f.ZERO, VolumeSchedule.BUDGET, 1);
         assertTrue(odd.get(0).isEmpty());
-        assertEquals(VolumeSchedule.BUDGET, odd.get(1).size());
+        assertEquals(VolumeSchedule.ROUND, odd.get(1).size());
     }
 
     @Test

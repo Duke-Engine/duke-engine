@@ -21,6 +21,11 @@ final class VolumeSchedule {
      */
     static final int BUDGET = 8;
     static final int FINE_COST = 2;
+    /**
+     * The most of the budget a frame the round of probes already captured takes: a still world's light changes slowly
+     * (the sun's hour) and is blended in over half a second, so a settled view costs a quarter of a filling one.
+     */
+    static final int ROUND = 2;
 
     /** A probe waiting in a volume's queue, and how far it stands from the eye. */
     record Queued(VolumeSchedule volume, int[] probe, float distance) {
@@ -80,7 +85,7 @@ final class VolumeSchedule {
 
     /**
      * The probes to capture this frame, a list for each of {@code volumes} in their order: queued probes first, nearest
-     * {@code eye} whichever volume they are in; then the rest of {@code budget} on a round of all probes, the volume that
+     * {@code eye} whichever volume they are in; then what is left of {@code budget}, {@link #ROUND} at most, on a round of all probes, the volume that
      * starts it turning with {@code turn} so that each gets the remainder in turn.
      */
     static List<List<int[]>> plan(List<VolumeSchedule> volumes, Vector3f eye, int budget, int turn) {
@@ -101,6 +106,7 @@ final class VolumeSchedule {
                 picked.get(volumes.indexOf(volume)).add(probe);
             }
         }
+        left = Math.min(left, ROUND);
         for (int n = 0; n < volumes.size(); n++) {
             int at = Math.floorMod(turn + n, volumes.size());
             var volume = volumes.get(at);
