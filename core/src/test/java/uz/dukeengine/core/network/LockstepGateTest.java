@@ -517,4 +517,48 @@ class LockstepGateTest {
         assertEquals(List.of(2), left, "taken out past the limit");
         assertTrue(logic.getFrame() > 3, "and the host runs on");
     }
+
+    /**
+     * A guest's wait for its relay is counted from its first frame, not from the lobby — a relay still loading has had
+     * nothing to say — and anything from another, its progress or a line said, is the relay heard.
+     */
+    @Test
+    void aGuestCountsTheRelaysSilenceFromItsFirstFrame() {
+        long[] now = {0L};
+        var dropped = new ArrayList<Integer>();
+        var heard = new ArrayList<Consumer<NetMessage>>();
+        var transport = new Transport() {
+            @Override
+            public void send(NetMessage message) {
+            }
+
+            @Override
+            public void subscribe(Consumer<NetMessage> listener) {
+                heard.add(listener);
+            }
+
+            @Override
+            public void drop(int playerIndex) {
+                dropped.add(playerIndex);
+            }
+        };
+        var scheduler = new LockstepScheduler(List.of(1, 2));
+        scheduler.init();
+        var guest = new LockstepGate(scheduler, transport, 2, 3, false, null, () -> now[0]);
+        guest.setSilenceLimit(1_000L);
+        var logic = new PeerLogic();
+        logic.init();
+
+        now[0] = 30_000L; // a long load
+        guest.beforeStep(logic);
+        assertTrue(dropped.isEmpty(), "the relay let go for the time it took to load");
+        now[0] += 1_500L;
+        heard.forEach(listener -> listener.accept(new LoadProgress(1, 100)));
+        now[0] += 1_500L;
+        guest.beforeStep(logic);
+        assertTrue(dropped.isEmpty(), "its word was not heard");
+        now[0] += 600L;
+        guest.beforeStep(logic);
+        assertEquals(1, dropped.size(), "silent past twice the limit");
+    }
 }

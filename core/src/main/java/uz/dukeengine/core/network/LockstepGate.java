@@ -333,6 +333,7 @@ public final class LockstepGate {
                 transport.send(new CommandPacket(frame, localPlayer, List.of()));
             }
             nextSubmitFrame = Math.max(nextSubmitFrame, from + frameDelay);
+            othersHeardAt = Math.max(othersHeardAt, clock.getAsLong()); // a relay still loading has had nothing to say
             primed = true; // after its own echoes: until now this peer did not know which frame its world is at
         }
 
@@ -509,9 +510,7 @@ public final class LockstepGate {
                     return;
                 }
                 lastHeard.put(packet.playerIndex(), clock.getAsLong());
-                if (packet.playerIndex() != localPlayer) {
-                    othersHeardAt = clock.getAsLong();
-                }
+                heardFrom(packet.playerIndex());
                 highestHeld.merge(packet.playerIndex(), packet.frame(), Math::max);
                 if (packet.frame() < nextFrame) {
                     return; // a frame already run here: a resend's, after the relay moved
@@ -534,6 +533,7 @@ public final class LockstepGate {
                     halt(new Desync(halted.frame(), localPlayer, halted.expected(),
                             halted.playerIndex(), halted.actual()));
             case ChatLine line -> {
+                heardFrom(line.sender());
                 if (line.reaches(localPlayer)) {
                     for (var listener : chatListeners) {
                         listener.accept(line);
@@ -541,6 +541,7 @@ public final class LockstepGate {
                 }
             }
             case LoadProgress progress -> {
+                heardFrom(progress.playerIndex());
                 if (progress.playerIndex() != localPlayer) { // our own send echoes back
                     for (var listener : progressListeners) {
                         listener.accept(progress.playerIndex(), progress.percent());
@@ -548,6 +549,7 @@ public final class LockstepGate {
                 }
             }
             case FrameChecksum reported -> {
+                heardFrom(reported.playerIndex());
                 if (reported.playerIndex() != localPlayer) { // our own send echoes back
                     reportedChecksums
                             .computeIfAbsent(reported.frame(), f -> new HashMap<>())
@@ -555,6 +557,13 @@ public final class LockstepGate {
                     check(reported.frame(), reported.playerIndex(), reported.checksum());
                 }
             }
+        }
+    }
+
+    /** Anything from another, through the relay: the relay is still there. */
+    private void heardFrom(int player) {
+        if (player != localPlayer) {
+            othersHeardAt = clock.getAsLong();
         }
     }
 
