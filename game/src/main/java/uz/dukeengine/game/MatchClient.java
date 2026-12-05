@@ -183,6 +183,40 @@ final class MatchClient extends GameClient {
         return snapshot;
     }
 
+    /** The snapshots made and not yet taken, for their events: one a frame, so none is lost to a slower window. */
+    private final java.util.concurrent.ArrayBlockingQueue<WorldSnapshot> untaken =
+            new java.util.concurrent.ArrayBlockingQueue<>(256);
+    /** Whether anyone takes them: a match with no window keeps none. */
+    private volatile boolean taken;
+    /** What the reader was last given: the reader's thread only. */
+    private WorldSnapshot lastTaken;
+
+    /**
+     * The latest frame, its events and unseen events every one since the last call — each told once, however much
+     * faster or slower than the world the one reader asks. From one thread.
+     */
+    WorldSnapshot takeSnapshot() {
+        taken = true;
+        var latest = snapshot;
+        var events = new ArrayList<uz.dukeengine.core.event.WorldEvent>();
+        var unseen = new ArrayList<uz.dukeengine.core.event.WorldEvent>();
+        boolean any = false;
+        for (WorldSnapshot one; (one = untaken.poll()) != null; ) {
+            any = true;
+            events.addAll(one.events());
+            unseen.addAll(one.unseenEvents());
+            if (one == latest) {
+                break; // a newer one's events wait for its frame
+            }
+        }
+        if (any) {
+            lastTaken = latest.withEvents(events, unseen);
+        } else if (lastTaken == null) {
+            lastTaken = latest;
+        }
+        return lastTaken;
+    }
+
     @Override
     protected void render() {
         // Drained every client frame, viewer or not: the queue is bounded, and
@@ -274,7 +308,7 @@ final class MatchClient extends GameClient {
             }
         }
         var aimed = aimAnswer.get();
-        snapshot = new WorldSnapshot(
+        var made = new WorldSnapshot(
                 logic.getFrame(),
                 logic.getGameTimeSeconds(),
                 logic.isGamePaused(),
@@ -298,6 +332,12 @@ final class MatchClient extends GameClient {
                 unseen,
                 hidden,
                 streams);
+        if (taken) {
+            while (!untaken.offer(made)) {
+                untaken.poll(); // shortcut: a window this far behind loses its oldest moments; fine at 6 s of frames
+            }
+        }
+        snapshot = made; // after the queue: a reader that sees it finds its events there
     }
 
     /**

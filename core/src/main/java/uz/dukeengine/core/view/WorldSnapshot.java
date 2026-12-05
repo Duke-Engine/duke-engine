@@ -80,6 +80,13 @@ public record WorldSnapshot(
                 aimMarks, unseenEvents, hiddenUnits, List.of());
     }
 
+    /** The same frame with these events, seen and unseen, in place of its own. */
+    public WorldSnapshot withEvents(List<WorldEvent> events, List<WorldEvent> unseenEvents) {
+        return new WorldSnapshot(frame, gameTimeSeconds, paused, localPlayerMoney, localPlayerPowerSurplus, units,
+                events, banner, status, commands, aimFits, attackable, camera, revealed, contextOrder, beams, rallies,
+                effects, sight, aimMarks, unseenEvents, hiddenUnits, streams);
+    }
+
     /** A frame that hears nothing through fog: every frame from before a sound could be heard so. */
     public WorldSnapshot(int frame, float gameTimeSeconds, boolean paused, int localPlayerMoney,
             int localPlayerPowerSurplus, List<UnitView> units, List<WorldEvent> events, String banner,

@@ -62,6 +62,12 @@ moved over it), so a game killed mid-write no longer leaves a half file read as 
 `FirstPersonCamera` stops when the player is not playing (a menu open, the window left): its `velocity()` reads zero
 there, and a walk does not carry on for a moment once he is back. Nothing to change.
 
+A window drawing slower than the world steps, or held up for a moment, no longer loses the moments of the frames it did
+not draw (a death, a shot, a sound): `DukeGame.takeSnapshot()` is the latest frame with the events of every frame since
+the last call, each once, and the 3D window reads through it; a frame drawn again before the world has made another no
+longer plays its sounds twice. `getSnapshot()` is as it was. Nothing to change; a game that draws its own window and
+plays `events()` may read through `takeSnapshot()` too.
+
 ## 0.10.1
 
 A thread that ever loaded through an asset manager no longer keeps it alive: the per-thread loaders and locators are

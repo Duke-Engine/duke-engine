@@ -284,6 +284,7 @@ final class DukeRtsApp extends SimpleApplication {
     private boolean artIsReady;
 
     private WorldSnapshot snapshot = WorldSnapshot.EMPTY;
+    private WorldSnapshot heardSnapshot;
     private final CameraFocus camera = new CameraFocus();
     /** The player's eye, steered and placed — see {@link CameraRig}. */
     private CameraRig cameraRig;
@@ -2341,7 +2342,7 @@ final class DukeRtsApp extends SimpleApplication {
         followTheWindowSize();
         layTheWorldRegion();
         showOnlyWhilePlaying();
-        snapshot = game.getSnapshot();
+        snapshot = game.takeSnapshot(); // every frame's moments since the last, however fast the world steps
         // What the pointer is on, so the next snapshot says whether an attack on it would be taken.
         boolean pointing = inPlay() || backdropShown(); // the front end's world is pointed at too, for the game to read
         var pointedAt = pointing ? pointer.pickUnit() : null;
@@ -2412,9 +2413,12 @@ final class DukeRtsApp extends SimpleApplication {
         // else does and writes nothing back -- see GameSounds.
         placeTheListener();
         letItFall();
-        noises.frame(snapshot, game.getLocalPlayerIndex(),
+        // A frame drawn again before the world has made another hears its moments once, not again.
+        var heard = snapshot == heardSnapshot ? snapshot.withEvents(List.of(), List.of()) : snapshot;
+        heardSnapshot = snapshot;
+        noises.frame(heard, game.getLocalPlayerIndex(),
                 timer.getTimeInSeconds());
-        for (var event : snapshot.unseenEvents()) {
+        for (var event : heard.unseenEvents()) {
             if (event instanceof uz.dukeengine.core.event.SoundPlayed sound
                     && noises.sounds().throughFog(sound.cue())) {
                 events.heard(sound); // where he does not see: heard, as fog does not hide it, and nothing shown

@@ -1215,6 +1215,16 @@ public final class DukeGame {
 
     // ---- runtime access (used by the window, callbacks, and tests) ----
 
+    /**
+     * The most recent frame of the world, its {@code events} and {@code unseenEvents} every one since the last call:
+     * for the one reader that plays them — the window — which draws slower or faster than the world steps, and would
+     * miss a frame's moments or play them twice reading {@link #getSnapshot}. The same object again while no frame has
+     * been made since. From one thread.
+     */
+    public WorldSnapshot takeSnapshot() {
+        return link.takeSnapshot();
+    }
+
     /** The most recent frame of the world; safe from any thread. */
     public WorldSnapshot getSnapshot() {
         return link.snapshot();

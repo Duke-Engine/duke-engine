@@ -82,6 +82,10 @@ final class ClientLink {
         }
     }
 
+    WorldSnapshot takeSnapshot() {
+        return client == null ? WorldSnapshot.EMPTY : client.takeSnapshot();
+    }
+
     WorldSnapshot snapshot() {
         return client == null ? WorldSnapshot.EMPTY : client.getSnapshot();
     }

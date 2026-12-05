@@ -224,4 +224,22 @@ class DukeGameTest {
         assertFalse(running.isAlive(), "the thread went on");
         assertEquals(broken, game.failure());
     }
+
+    /** A window slower than the world still hears every frame's moments, once each, from the frames it did not draw. */
+    @Test
+    void theMomentsOfEveryFrameReachTheReaderOnce() {
+        var game = DukeGame.create("test").loadUnits(uz.dukeengine.rts.RtsFlavour.STARTER_UNITS);
+        game.addPlayer("You", Colour.BLUE);
+        game.onTick(g -> g.getLogic().post(new uz.dukeengine.core.event.SoundPlayed(g.getLogic().getFrame(), "tick",
+                null, null, 0)));
+        game.runHeadless(1);
+        game.takeSnapshot(); // the window opens
+
+        game.runHeadless(2); // two frames made, none drawn
+        var taken = game.takeSnapshot();
+        assertEquals(2, taken.events().size(), "both frames' moments: " + taken.events());
+        assertEquals(1, game.getSnapshot().events().size(), "the latest frame's own still its own");
+        assertEquals(game.getSnapshot().frame(), taken.frame());
+        assertTrue(taken == game.takeSnapshot(), "nothing new: the same frame, its moments not told again");
+    }
 }
