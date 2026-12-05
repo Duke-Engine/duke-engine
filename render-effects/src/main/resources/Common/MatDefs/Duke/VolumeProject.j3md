@@ -1,0 +1,15 @@
+// A batch slot's cube of radiance turned into its probe's four SH coefficients: see uz.dukeengine.render.VolumeCapture.
+MaterialDef Volume Project {
+
+    MaterialParameters {
+        // VolumeShade's output, face f of slot b the tile at (f, b), FaceSize texels a side.
+        Texture2D Radiance
+        Int FaceSize
+        Int Slot
+    }
+
+    Technique {
+        VertexShader   GLSL300 GLSL150 : Common/MatDefs/Post/Post.vert
+        FragmentShader GLSL300 GLSL150 : Common/MatDefs/Duke/VolumeProject.frag
+    }
+}

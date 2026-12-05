@@ -11,7 +11,7 @@ import com.jme3.math.Vector3f;
  * <p>Coefficients are kept {@code [c0, cx, cy, cz]}, each RGB, so twelve floats a probe: the constant term and the three
  * linear ones along the world axes.
  */
-final class ShL1 {
+public final class ShL1 {
 
     /** The constant basis function, 1 / (2 sqrt(pi)). */
     static final float Y0 = 0.282095f;
@@ -80,7 +80,7 @@ final class ShL1 {
     }
 
     /** The irradiance (RGB) on a surface facing {@code normal} (unit), never below zero, where L1 rings past a bright side. */
-    static float[] irradiance(float[] sh, Vector3f normal) {
+    public static float[] irradiance(float[] sh, Vector3f normal) {
         var out = new float[3];
         for (int rgb = 0; rgb < 3; rgb++) {
             float e = A0 * Y0 * sh[rgb]

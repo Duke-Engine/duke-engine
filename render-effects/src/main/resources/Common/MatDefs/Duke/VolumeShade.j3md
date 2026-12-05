@@ -1,0 +1,40 @@
+// The light each texel of a batch of probes' cube faces sends toward its probe: see uz.dukeengine.render.VolumeCapture.
+MaterialDef Volume Shade {
+
+    MaterialParameters {
+        // A cube face's side in texels; face f of batch slot b is the tile at (f, b).
+        Int FaceSize
+        // The faces as SceneBuffers drew them: view-space normals, b of the motion target 1 on a face's back, diffuse colour, depth.
+        Texture2D Surface
+        Texture2D Marks
+        Texture2D Albedo
+        Texture2D Depth
+        // Where each slot's probe stands, and the face cameras' near and far planes.
+        Vector3Array Probes
+        Vector2 NearFar
+        // The sun: the way its light goes, its colour, its depth map and what takes the world into it, and how far a point
+        // is moved out along its normal and back toward the sun (world units, map depth) before it is tested.
+        Vector3 SunDirection
+        Vector3 SunColour
+        Texture2D SunMap
+        Matrix4 SunMatrix
+        Vector2 SunBias
+        // The other lights, three vectors each as PBRLighting has them (colour and type, position and 1 / radius, spot
+        // direction and packed cosines), without shadows.
+        Vector4Array Lights
+        Int LightCount
+        // The radiance of the sky along a direction: nine SH coefficients in the polynomial PBRLighting evaluates.
+        Vector3Array Sky
+        // The volume's own atlas, for the light already bounced (VolumeGrid's origin, spacing, counts and first cell).
+        Texture2D Atlas
+        Vector3 VolumeOrigin
+        Float VolumeSpacing
+        Vector3 VolumeCounts
+        Vector3 VolumeFirst
+    }
+
+    Technique {
+        VertexShader   GLSL300 GLSL150 : Common/MatDefs/Post/Post.vert
+        FragmentShader GLSL300 GLSL150 : Common/MatDefs/Duke/VolumeShade.frag
+    }
+}

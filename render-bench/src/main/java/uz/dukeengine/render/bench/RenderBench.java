@@ -72,11 +72,15 @@ import uz.dukeengine.render.SsrFilter;
 import uz.dukeengine.render.SkyProbe;
 import uz.dukeengine.render.SsgiFilter;
 import uz.dukeengine.render.SunShadowFilter;
+import uz.dukeengine.render.VolumeCapture;
+import uz.dukeengine.render.VolumeGrid;
+import uz.dukeengine.render.ShL1;
 import uz.dukeengine.render.Water;
 
 /**
  * Draws one fixed scene, measures its frames, saves a picture and quits, so a change to the renderer can be seen and
- * priced. Args: scene (workshop, materials, materials-plus, bleed, interior, outdoor, night, buffers, water, furnace), what to leave out or add ("full", or joined by
+ * priced. Args: scene (workshop, materials, materials-plus, bleed, interior, outdoor, night, buffers, water, furnace, white-room (a closed white room and one lamp),
+ * axes (a white cube in the dark, lit from below, behind and the left by the sun)), what to leave out or add ("full", or joined by
  * commas: room-probe (the interior's room, or a box over the balls of materials, as a box probe baked from its middle: parallax reflections of its walls, its own diffuse light; the workshop has one unless no-probe), enclosed (that room baked without the sky's probe), relight (the room baked again five times in the warmup, each bake's milliseconds on a PROBE line; {@code -Dbench.panel=<n>} sets the workshop's panels' brightness) show-ssgi (the bounce of screen space global illumination alone, through the rest of the chain), no-ssgi, the scene bleed (a red wall and a white strip of floor before it) and show-probe-left (what the picture holds with the probes' specular taken out: 0 where SSR's probes are PBRLighting's), no-ao, no-bloom, no-aa, fxaa, taa (the edges' smoothing; else the default of FULL), no-pcss, no-contact, no-shadows, no-local-shadows, local-&lt;n&gt; (how many local lights have a shadow), lamp (one lamp over any scene); no-clusters (the spot and point lights a pass each, the fork's way, not from clusters in one), lights-&lt;n&gt; (n small coloured lamps going round: over the field in the night instead of its torches, through the room in the interior beside its lamps) and show-clusters (how many lights each cluster has, over the picture); feet, which looks at the outdoor units' feet from close by; buffers, which draws the scene buffers for nothing to read, to price them; show-normals,
  * show-depth, show-roughness, show-velocity, which show one instead of the picture; show-ao, which shows the ambient
  * occlusion alone, and ao-radius-&lt;m&gt;, which sets its reach in world units; show-bloom, which shows the bloom alone; auto-exposure, which lets the eye adapt, and walk, which (with it) goes from a
@@ -87,7 +91,8 @@ import uz.dukeengine.render.Water;
  * from Common/Luts), vignette, and cinematic, which is all four; head and parallax (materials-plus from close to the bust, or low over the brick floor) no-layers (its balls and bricks without the coat, sheen, scatter and height map, to price them) and fill (with coat, cloth, skin, bricks, pom or all: 16 layers of one material over every pixel, for the cost of a layer per pixel; run it with the chain left out);
  * {@code hour-<h>}, which turns the atmosphere on with the sun where a made-up summer day has it at that hour, 6 and 18
  * being just over the horizon; sky-view, which looks toward the sun from near the ground, and shaft-view, which does so from behind the scene, so that what stands in it breaks the light; move-sun, which lets the sun
- * walk 0.15 degrees a frame and so prices the sky made anew); in the scene water, a lake with a sloping bottom, boxes about 0.6, 3.4 and 5 metres down, a pier, a pillar and a buoy, the words low (the camera at the water's level, looking across), glint (the same with the sun low over the far shore), over (the camera over the lake, which fills most of the picture, for pricing), pair (the waves still, and a second shot a frame after the first, to tell what flickers), shore, prop (close on a pillar and its reflection) and no-water (the lake with no water over it, to price it), output folder. {@code -Dbench.models=<folder>} dresses the scenes
+ * walk 0.15 degrees a frame and so prices the sky made anew); volume (in bleed, white-room or axes: an irradiance volume over the
+ * scene captured whole a few times, each a bounce more, its probes read back on VOLUME lines with what a probe costs, and the bench ends); in the scene water, a lake with a sloping bottom, boxes about 0.6, 3.4 and 5 metres down, a pier, a pillar and a buoy, the words low (the camera at the water's level, looking across), glint (the same with the sun low over the far shore), over (the camera over the lake, which fills most of the picture, for pricing), pair (the waves still, and a second shot a frame after the first, to tell what flickers), shore, prop (close on a pillar and its reflection) and no-water (the lake with no water over it, to price it), output folder. {@code -Dbench.models=<folder>} dresses the scenes
  * in real models ({@code <folder>/<name>/out/<name>.glb}); without it they are made of boxes. With an atmosphere the
  * CSV line has two more columns: the last sky's painting (off the frame) and probe baking (on it), in milliseconds.
  */
@@ -101,6 +106,8 @@ public final class RenderBench extends SimpleApplication {
     private static final float SHUTTER = 0.5f;
     /** The strength of the vignette of the word {@code vignette}. */
     private static final float VIGNETTE = 0.4f;
+    /** The white room's albedo. */
+    private static final float WHITE_ROOM = 0.8f;
 
     private final String scene;
     private final String label;
@@ -318,6 +325,19 @@ public final class RenderBench extends SimpleApplication {
                 ambient = new ColorRGBA(0.25f, 0.239f, 0.226f, 1f);
                 workshop(world);
             }
+            case "white-room" -> {
+                // Closed: no sun and no sky reach in, one lamp lights it.
+                sunDirection.set(0f, -1f, 0f);
+                sun = ColorRGBA.Black;
+                ambient = ColorRGBA.Black;
+                whiteRoom(world);
+            }
+            case "axes" -> {
+                // The sun's light goes toward +x, +y and +z: the cube's -X, -Y and -Z faces are lit, the sky is black.
+                sunDirection.set(1f, 1f, 1f);
+                ambient = ColorRGBA.Black;
+                axes(world);
+            }
             case "night" -> {
                 sunDirection.set(0.3f, -0.8f, 0.4f);
                 sun = new ColorRGBA(0.45f, 0.55f, 0.8f, 1f).mult(0.12f);
@@ -362,7 +382,10 @@ public final class RenderBench extends SimpleApplication {
             rootNode.addLight(sunLight);
         } else {
             rootNode.addLight(new DirectionalLight(sunDirection, sun));
-            rootNode.addLight(SkyProbe.bake(assetManager, renderManager, toSun, sun, ambient));
+            if (!scene.equals("axes")) {
+                // The gradient sky has the sun's glow in it, which would light the cube from the dark.
+                rootNode.addLight(SkyProbe.bake(assetManager, renderManager, toSun, sun, ambient));
+            }
             var sky = SkyProbe.sky(assetManager, toSun, sun, ambient);
             sky.setShadowMode(ShadowMode.Off);
             rootNode.attachChild(sky);
@@ -578,6 +601,32 @@ public final class RenderBench extends SimpleApplication {
         cam.setFrustumPerspective(40f, (float) cam.getWidth() / cam.getHeight(), 0.5f, 400f);
         cam.setLocation(new Vector3f(0f, 5f, 11f));
         cam.lookAt(new Vector3f(0f, 0f, -3f), Vector3f.UNIT_Y);
+    }
+
+    /**
+     * A closed room 8 by 8 metres and 3.5 high, all of it white paint (0.8, no texture), one lamp under the ceiling: what a
+     * bounce adds there is the room's own light again, less a fifth each time.
+     */
+    private void whiteRoom(Node world) {
+        var white = ball(new ColorRGBA(WHITE_ROOM, WHITE_ROOM, WHITE_ROOM, 1f), 0f, 1f);
+        wall(world, white, 0f, -1.85f, 0f, 4.2f, 0.1f, 4.2f, 1f);
+        wall(world, white, 0f, 1.85f, 0f, 4.2f, 0.1f, 4.2f, 1f);
+        wall(world, white, -4.1f, 0f, 0f, 0.1f, 1.95f, 4.2f, 1f);
+        wall(world, white, 4.1f, 0f, 0f, 0.1f, 1.95f, 4.2f, 1f);
+        wall(world, white, 0f, 0f, -4.1f, 4.2f, 1.95f, 0.1f, 1f);
+        wall(world, white, 0f, 0f, 4.1f, 4.2f, 1.95f, 0.1f, 1f);
+        rootNode.addLight(new PointLight(new Vector3f(0f, 1f, 0f), ColorRGBA.White.mult(4f), 12f));
+        cam.setFrustumPerspective(70f, (float) cam.getWidth() / cam.getHeight(), 0.1f, 50f);
+        cam.setLocation(new Vector3f(0f, 0f, 3.5f));
+        cam.lookAt(new Vector3f(0f, 0f, 0f), Vector3f.UNIT_Y);
+    }
+
+    /** A white cube a metre across at the origin and nothing else. */
+    private void axes(Node world) {
+        wall(world, ball(new ColorRGBA(0.8f, 0.8f, 0.8f, 1f), 0f, 1f), 0f, 0f, 0f, 0.5f, 0.5f, 0.5f, 1f);
+        cam.setFrustumPerspective(40f, (float) cam.getWidth() / cam.getHeight(), 0.1f, 50f);
+        cam.setLocation(new Vector3f(-4f, -3f, -5f));
+        cam.lookAt(Vector3f.ZERO, Vector3f.UNIT_Y);
     }
 
     /**
@@ -1587,6 +1636,14 @@ public final class RenderBench extends SimpleApplication {
             walk(tpf);
             return;
         }
+        if (asked.contains("volume")) {
+            // A few frames drawn first, so that what the scene draws with is made.
+            if (frame == 3) {
+                volume();
+                stop();
+            }
+            return;
+        }
         // relight: the rooms baked again five times in the warmup, as a game does when its lamps switch, outside the measured frames.
         if (asked.contains("relight") && rooms != null && frame % 15 == 0 && frame >= 30 && frame <= 90) {
             rooms.relight();
@@ -1689,10 +1746,208 @@ if (asked.contains("move-units")) {
         return "no room probe";
     }
 
+    /**
+     * The word volume: a fixed volume over the scene, every probe captured {@code passes} times (each pass a bounce more, the
+     * light read from the volume as the pass before left it), the atlas read back after each and the probes' irradiance
+     * worked out by {@link ShL1#irradiance} as the shaders will. What each scene must show, said ok or FAIL:
+     * bleed, the red wall in the irradiance facing it and on the white strip near it, not facing away; white-room, the
+     * bounces shrinking by the walls' albedo and the light settling under the direct light over (1 - albedo); axes, each
+     * probe beside a lit face of the cube lit along that axis, and the probe inside the cube invalid. Last, a pass at 16 and at
+     * 8 texels a face, priced a probe.
+     */
+    private void volume() {
+        // inside: the probes the mean is taken over (the white room's lattice reaches a layer behind its walls, as a volume over a room should).
+        record Setup(VolumeGrid grid, int passes, java.util.function.Predicate<Vector3f> inside) {
+        }
+        var setup = switch (scene) {
+            case "bleed" -> new Setup(VolumeGrid.fixed(new Vector3f(-3f, -0.75f, -5.6f), 1f, 7, 4, 7), 4, at -> true);
+            case "white-room" -> new Setup(VolumeGrid.fixed(new Vector3f(-5.25f, -3f, -5.25f), 1.5f, 8, 5, 8), 30,
+                    at -> Math.abs(at.x) < 4f && Math.abs(at.y) < 1.75f && Math.abs(at.z) < 4f);
+            case "axes" -> new Setup(VolumeGrid.fixed(new Vector3f(-2f, -2f, -2f), 2f, 3, 3, 3), 2, at -> true);
+            default -> throw new IllegalArgumentException("no volume over the scene " + scene);
+        };
+        var grid = setup.grid();
+        var atlas = VolumeCapture.atlasFor(grid);
+        var all = new ArrayList<int[]>();
+        for (int k = 0; k < grid.counts()[2]; k++) {
+            for (int j = 0; j < grid.counts()[1]; j++) {
+                for (int i = 0; i < grid.counts()[0]; i++) {
+                    all.add(new int[] {i, j, k});
+                }
+            }
+        }
+        var capture = new VolumeCapture(assetManager, renderManager, rootNode, 16);
+        int timer = renderer.generateProfilingTasks(1)[0];
+        var means = new ArrayList<Float>();
+        float[] atlasData = null;
+        for (int pass = 1; pass <= setup.passes(); pass++) {
+            var cost = timed(capture, grid, atlas, all, timer);
+            atlasData = readAtlas(grid, atlas);
+            float mean = meanIrradiance(grid, atlasData, setup.inside());
+            means.add(mean);
+            System.out.printf(Locale.ROOT, "VOLUME pass %d mean %.4f valid %d/%d cpu %.2f ms gpu %.2f ms draws %d%n", pass, mean,
+                    validProbes(grid, atlasData), grid.probes(), cost[0], cost[1], capture.draws());
+        }
+        switch (scene) {
+            case "bleed" -> bleedVolume(grid, atlasData);
+            case "white-room" -> furnaceVolume(means);
+            default -> axesVolume(grid, atlasData);
+        }
+        for (int size : new int[] {16, 8}) {
+            var priced = size == 16 ? capture : new VolumeCapture(assetManager, renderManager, rootNode, size);
+            timed(priced, grid, atlas, all, timer); // the first pass at a size makes its shaders
+            var cost = timed(priced, grid, atlas, all, timer);
+            System.out.printf(Locale.ROOT, "VOLUME cost face %d: cpu %.3f ms gpu %.3f ms a probe, %.1f draws a probe (%d probes)%n",
+                    size, cost[0] / grid.probes(), cost[1] / grid.probes(), priced.draws() / (float) grid.probes(), grid.probes());
+        }
+    }
+
+    /** One capture of every probe: the milliseconds it took to give the commands, and the GPU's. */
+    private double[] timed(VolumeCapture capture, VolumeGrid grid, FrameBuffer atlas, List<int[]> probes, int timer) {
+        renderer.startProfiling(timer);
+        long start = System.nanoTime();
+        capture.capture(grid, atlas, probes);
+        double cpu = (System.nanoTime() - start) / 1e6;
+        renderer.stopProfiling();
+        while (!renderer.isTaskResultAvailable(timer)) {
+            Thread.onSpinWait();
+        }
+        return new double[] {cpu, renderer.getProfilingTime(timer) / 1e6};
+    }
+
+    private float[] readAtlas(VolumeGrid grid, FrameBuffer atlas) {
+        var bytes = BufferUtils.createByteBuffer(grid.atlasWidth() * grid.atlasHeight() * 16);
+        // glReadPixels reads the viewport: the atlas's whole, then the window's again.
+        renderer.setViewPort(0, 0, grid.atlasWidth(), grid.atlasHeight());
+        renderer.readFrameBufferWithFormat(atlas, bytes, Image.Format.RGBA32F);
+        renderer.setViewPort(0, 0, cam.getWidth(), cam.getHeight());
+        var floats = new float[grid.atlasWidth() * grid.atlasHeight() * 4];
+        bytes.asFloatBuffer().get(floats);
+        return floats;
+    }
+
+    /** Probe (i, j, k)'s coefficients as {@link ShL1} keeps them, and in a thirteenth float its validity. */
+    private static float[] probeSh(VolumeGrid grid, float[] atlas, int i, int j, int k) {
+        var sh = new float[13];
+        for (int c = 0; c < 4; c++) {
+            int[] texel = grid.texel(i, j, k, c);
+            int at = (texel[1] * grid.atlasWidth() + texel[0]) * 4;
+            System.arraycopy(atlas, at, sh, c * 3, 3);
+            if (c == 0) {
+                sh[12] = atlas[at + 3];
+            }
+        }
+        return sh;
+    }
+
+    private static int validProbes(VolumeGrid grid, float[] atlas) {
+        int valid = 0;
+        for (int k = 0; k < grid.counts()[2]; k++) {
+            for (int j = 0; j < grid.counts()[1]; j++) {
+                for (int i = 0; i < grid.counts()[0]; i++) {
+                    valid += probeSh(grid, atlas, i, j, k)[12] > 0.5f ? 1 : 0;
+                }
+            }
+        }
+        return valid;
+    }
+
+    private static final Vector3f[] AXES = {Vector3f.UNIT_X, Vector3f.UNIT_X.negate(), Vector3f.UNIT_Y,
+            Vector3f.UNIT_Y.negate(), Vector3f.UNIT_Z, Vector3f.UNIT_Z.negate()};
+
+    /** The irradiance of the valid probes {@code inside} holds, facing the six axes, red, green and blue averaged. */
+    private static float meanIrradiance(VolumeGrid grid, float[] atlas, java.util.function.Predicate<Vector3f> inside) {
+        double sum = 0;
+        int n = 0;
+        for (int k = 0; k < grid.counts()[2]; k++) {
+            for (int j = 0; j < grid.counts()[1]; j++) {
+                for (int i = 0; i < grid.counts()[0]; i++) {
+                    var sh = probeSh(grid, atlas, i, j, k);
+                    if (sh[12] < 0.5f || !inside.test(grid.probe(i, j, k))) {
+                        continue;
+                    }
+                    for (var normal : AXES) {
+                        var e = ShL1.irradiance(sh, normal);
+                        sum += (e[0] + e[1] + e[2]) / 3f;
+                        n++;
+                    }
+                }
+            }
+        }
+        return n == 0 ? 0f : (float) (sum / n);
+    }
+
+    private static String rgb(float[] e) {
+        return String.format(Locale.ROOT, "%.3f %.3f %.3f (r/g %.2f)", e[0], e[1], e[2], e[0] / Math.max(e[1], 1e-6f));
+    }
+
+    /** The probe 0.2 m before the red wall, facing it and away; the white strip under a probe near the wall and one far from it. */
+    private static void bleedVolume(VolumeGrid grid, float[] atlas) {
+        var wall = probeSh(grid, atlas, 3, 1, 0);
+        var facing = ShL1.irradiance(wall, Vector3f.UNIT_Z.negate());
+        var away = ShL1.irradiance(wall, Vector3f.UNIT_Z);
+        System.out.printf(Locale.ROOT, "VOLUME bleed probe at %s valid %.0f facing the wall %s, away %s%n", grid.probe(3, 1, 0),
+                wall[12], rgb(facing), rgb(away));
+        var nearStrip = ShL1.irradiance(probeSh(grid, atlas, 3, 0, 1), Vector3f.UNIT_Y.negate());
+        var farStrip = ShL1.irradiance(probeSh(grid, atlas, 3, 0, 6), Vector3f.UNIT_Y.negate());
+        System.out.printf(Locale.ROOT, "VOLUME bleed strip below %s %s, below %s %s%n", grid.probe(3, 0, 1), rgb(nearStrip),
+                grid.probe(3, 0, 6), rgb(farStrip));
+        boolean fine = facing[0] > 1.5f * facing[1] && away[0] < 1.15f * away[1] && nearStrip[0] / nearStrip[1] > farStrip[0] / farStrip[1];
+        System.out.println("VOLUME bleed " + (fine ? "ok" : "FAIL"));
+    }
+
+    /**
+     * The white room: each pass adds a bounce, which in a closed room of albedo a is the last one times a; so the steps shrink
+     * by at most about a, the light settles, and never passes the first pass over (1 - a). The first two passes are left
+     * out of the ratio: a batch reads what the batches before it in its own pass wrote, so they hold more than one bounce.
+     */
+    private static void furnaceVolume(List<Float> means) {
+        int last = means.size() - 1;
+        float worst = 0f;
+        for (int n = 3; n <= last; n++) {
+            float step = means.get(n - 1) - means.get(n - 2);
+            if (step > 1e-3f * means.get(last)) {
+                worst = Math.max(worst, (means.get(n) - means.get(n - 1)) / step);
+            }
+        }
+        float bound = means.get(0) / (1f - WHITE_ROOM);
+        float settled = (means.get(last) - means.get(last - 1)) / means.get(last);
+        boolean rising = true;
+        for (int n = 1; n <= last; n++) {
+            rising &= means.get(n) >= means.get(n - 1) - 1e-4f;
+        }
+        boolean fine = worst <= WHITE_ROOM + 0.05f && means.get(last) <= bound * 1.02f && Math.abs(settled) < 0.01f && rising;
+        System.out.printf(Locale.ROOT, "VOLUME furnace first pass %.4f settled %.4f (x%.2f) bound %.4f, steps shrink by at most %.3f (albedo %.2f), last step %.3f%% %s%n",
+                means.get(0), means.get(last), means.get(last) / means.get(0), bound, worst, WHITE_ROOM, settled * 100f, fine ? "ok" : "FAIL");
+    }
+
+    /** Each probe beside a lit face of the cube: its linear term along the face's axis, the others small; the one inside invalid. */
+    private static void axesVolume(VolumeGrid grid, float[] atlas) {
+        var looks = new int[][] {{0, 1, 1, 0}, {1, 0, 1, 1}, {1, 1, 0, 2}};
+        boolean fine = true;
+        for (var look : looks) {
+            var sh = probeSh(grid, atlas, look[0], look[1], look[2]);
+            float along = sh[3 + look[3] * 3];
+            float most = 0f;
+            for (int axis = 0; axis < 3; axis++) {
+                if (axis != look[3]) {
+                    most = Math.max(most, Math.abs(sh[3 + axis * 3]));
+                }
+            }
+            boolean right = along > 0f && along > 3f * most && sh[12] > 0.5f;
+            fine &= right;
+            System.out.printf(Locale.ROOT, "VOLUME axes probe at %s c0 %.4f cx %.4f cy %.4f cz %.4f valid %.0f (lit face on +%s) %s%n",
+                    grid.probe(look[0], look[1], look[2]), sh[0], sh[3], sh[6], sh[9], sh[12], "XYZ".charAt(look[3]), right ? "ok" : "FAIL");
+        }
+        var inside = probeSh(grid, atlas, 1, 1, 1);
+        fine &= inside[12] < 0.5f;
+        System.out.printf(Locale.ROOT, "VOLUME axes probe inside the cube valid %.0f; %s%n", inside[12], fine ? "ok" : "FAIL");
+    }
+
     /** After the frame is drawn: how long the commands took to give. */
     @Override
     public void simpleRender(com.jme3.renderer.RenderManager rm) {
-        if (timers != null && !scene.equals("furnace")) {
+        if (timers != null && !scene.equals("furnace") && !asked.contains("volume")) {
             renderer.stopProfiling();
         }
         submitted += System.nanoTime();

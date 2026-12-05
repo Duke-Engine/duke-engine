@@ -1,0 +1,54 @@
+// The irradiance a volume of probes gives a surface: uz.dukeengine.render.VolumeGrid.corners and ShL1.irradiance, which
+// pin down this arithmetic in Java. The atlas is RGBA16F, nx * ny * 4 texels wide and nz high; a probe's four L1 SH
+// coefficients [c0, cx, cy, cz] (RGB) side by side, its validity in c0's alpha.
+
+const float VOLUME_Y0 = 0.282095;
+const float VOLUME_Y1 = 0.488603;
+const float VOLUME_A0 = 3.14159265;
+const float VOLUME_A1 = 2.0943951;
+const float VOLUME_NORMAL_BIAS = 0.25;
+const float VOLUME_WRAP = 0.1;
+
+// The atlas texel of coefficient 0 of the probe at lattice cell (i, j, k) of a volume whose first probe is world cell
+// `first` (VolumeGrid.texel).
+ivec2 volumeTexel(vec3 cell, vec3 counts, vec3 first) {
+    vec3 slot = mod(first + cell, counts);
+    return ivec2(int(slot.x + counts.x * slot.y) * 4, int(slot.z));
+}
+
+// rgb the irradiance at `point` of a surface facing `normal` (unit), a 1 where a valid probe lit it; all 0 outside the
+// volume or with no valid probe about it, where the caller takes a coarser light.
+vec4 volumeIrradiance(sampler2D atlas, vec3 origin, float spacing, vec3 counts, vec3 first, vec3 point, vec3 normal) {
+    vec3 biased = point + normal * (VOLUME_NORMAL_BIAS * spacing);
+    vec3 at = (biased - origin) / spacing;
+    vec3 base = floor(at);
+    if (any(lessThan(base, vec3(0.0))) || any(greaterThanEqual(base + 1.0, counts))) {
+        return vec4(0.0);
+    }
+    vec3 along = at - base;
+    vec3 sum = vec3(0.0);
+    float total = 0.0;
+    for (int c = 0; c < 8; c++) {
+        vec3 corner = vec3(float(c & 1), float((c >> 1) & 1), float((c >> 2) & 1));
+        ivec2 texel = volumeTexel(base + corner, counts, first);
+        vec4 c0 = texelFetch(atlas, texel, 0);
+        if (c0.a < 0.5) {
+            continue;
+        }
+        vec3 near3 = mix(1.0 - along, along, corner);
+        vec3 toProbe = origin + (base + corner) * spacing - biased;
+        float length2 = dot(toProbe, toProbe);
+        float facing = length2 < 1e-8 ? 1.0 : max(0.0, dot(toProbe * inversesqrt(length2), normal)) + VOLUME_WRAP;
+        float weight = near3.x * near3.y * near3.z * facing;
+        if (weight <= 0.0) {
+            continue;
+        }
+        vec3 cx = texelFetch(atlas, texel + ivec2(1, 0), 0).rgb;
+        vec3 cy = texelFetch(atlas, texel + ivec2(2, 0), 0).rgb;
+        vec3 cz = texelFetch(atlas, texel + ivec2(3, 0), 0).rgb;
+        vec3 e = VOLUME_A0 * VOLUME_Y0 * c0.rgb + VOLUME_A1 * VOLUME_Y1 * (cx * normal.x + cy * normal.y + cz * normal.z);
+        sum += max(e, vec3(0.0)) * weight;
+        total += weight;
+    }
+    return total > 0.0 ? vec4(sum / total, 1.0) : vec4(0.0);
+}

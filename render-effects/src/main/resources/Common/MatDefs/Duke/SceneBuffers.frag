@@ -60,6 +60,9 @@ uniform float m_Roughness;
   #endif
 #endif
 
+#ifdef VERTEX_COLOR
+  varying vec3 vVertexColor;
+#endif
 varying vec2 texCoord;
 varying vec3 vNormal;
 varying vec4 vClip;
@@ -149,6 +152,9 @@ void main() {
         OUT_REFLECT = vec4(clamp(fZero, 0.0, 1.0), 1.0);
         // What PBRLighting lights diffusely: the base colour, less the metal in it.
         vec3 diffuse = m_BaseColor.rgb;
+        #ifdef VERTEX_COLOR
+            diffuse *= vVertexColor;
+        #endif
         #ifdef BASECOLORMAP
             diffuse *= texture2D(m_BaseColorMap, texCoord).rgb;
         #endif
@@ -157,5 +163,6 @@ void main() {
         #endif
         OUT_ALBEDO = vec4(clamp(diffuse, 0.0, 1.0), 1.0);
     #endif
-    OUT_MOTION = vec4((vClip.xy / vClip.w - vPreviousClip.xy / max(vPreviousClip.w, 1e-4)) * 0.5, 0.0, 1.0);
+    // b: 1 where this is the back of a face, which VolumeCapture counts to tell a probe standing inside a wall; the view's own target holds rg only.
+    OUT_MOTION = vec4((vClip.xy / vClip.w - vPreviousClip.xy / max(vPreviousClip.w, 1e-4)) * 0.5, gl_FrontFacing ? 0.0 : 1.0, 1.0);
 }

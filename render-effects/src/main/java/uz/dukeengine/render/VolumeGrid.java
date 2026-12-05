@@ -23,7 +23,7 @@ import java.util.List;
  * @param counts  how many probes along x, y and z
  * @param first   the world cell of the first probe (origin / spacing for a clipmap, 0 for a fixed volume)
  */
-record VolumeGrid(Vector3f origin, float spacing, int[] counts, int[] first) {
+public record VolumeGrid(Vector3f origin, float spacing, int[] counts, int[] first) {
 
     /** A point is read this share of the spacing out along its normal, off the surface the probes about it may sit in (DDGI's normal bias). */
     static final float NORMAL_BIAS = 0.25f;
@@ -35,7 +35,7 @@ record VolumeGrid(Vector3f origin, float spacing, int[] counts, int[] first) {
     }
 
     /** A volume that stays where it was made: over a room, a building. */
-    static VolumeGrid fixed(Vector3f origin, float spacing, int nx, int ny, int nz) {
+    public static VolumeGrid fixed(Vector3f origin, float spacing, int nx, int ny, int nz) {
         return new VolumeGrid(origin.clone(), spacing, new int[] {nx, ny, nz}, new int[3]);
     }
 
@@ -49,28 +49,28 @@ record VolumeGrid(Vector3f origin, float spacing, int[] counts, int[] first) {
                 new int[] {nx, ny, nz}, first);
     }
 
-    int probes() {
+    public int probes() {
         return counts[0] * counts[1] * counts[2];
     }
 
     /** Where probe (i, j, k) of this volume stands. */
-    Vector3f probe(int i, int j, int k) {
+    public Vector3f probe(int i, int j, int k) {
         return new Vector3f(origin.x + i * spacing, origin.y + j * spacing, origin.z + k * spacing);
     }
 
     /** The atlas texel of coefficient {@code c} (0 to 3) of probe (i, j, k): {x, y}. */
-    int[] texel(int i, int j, int k, int c) {
+    public int[] texel(int i, int j, int k, int c) {
         int sx = Math.floorMod(first[0] + i, counts[0]);
         int sy = Math.floorMod(first[1] + j, counts[1]);
         int sz = Math.floorMod(first[2] + k, counts[2]);
         return new int[] {(sx + counts[0] * sy) * 4 + c, sz};
     }
 
-    int atlasWidth() {
+    public int atlasWidth() {
         return counts[0] * counts[1] * 4;
     }
 
-    int atlasHeight() {
+    public int atlasHeight() {
         return counts[2];
     }
 
