@@ -193,6 +193,36 @@ public final class VolumeCapture {
         return buffer;
     }
 
+    /**
+     * Marks {@code probes} of {@code grid} invalid in {@code atlas} (every texel 0) until they are captured: a probe a
+     * clipmap has moved onto must not show the light its slot held for another place.
+     */
+    public void clear(VolumeGrid grid, FrameBuffer atlas, List<int[]> probes) {
+        var previousBuffer = renderer.getCurrentFrameBuffer();
+        renderer.setFrameBuffer(atlas);
+        renderer.setBackgroundColor(ColorRGBA.BlackNoAlpha);
+        for (var probe : probes) {
+            int[] texel = grid.texel(probe[0], probe[1], probe[2], 0);
+            tile(texel[0], texel[1], 4, 1);
+            renderer.clearBuffers(true, false, false);
+        }
+        renderer.setFrameBuffer(previousBuffer);
+        renderer.clearClipRect();
+    }
+
+    /** Gives back the GPU memory of the buffers and the sun's map; the capture is not used again. */
+    public void release() {
+        for (var buffer : List.of(surfaces, radiance, sunBuffer)) {
+            if (buffer.getDepthTarget() != null) {
+                buffer.getDepthTarget().getTexture().getImage().dispose();
+            }
+            for (int i = 0; i < buffer.getNumColorTargets(); i++) {
+                buffer.getColorTarget(i).getTexture().getImage().dispose();
+            }
+            buffer.dispose();
+        }
+    }
+
     /** The sun's map is drawn again at the next capture: something that stands in its light moved. */
     public void sunDirty() {
         sunDirty = true;
@@ -408,24 +438,36 @@ public final class VolumeCapture {
     }
 
     /**
-     * The sky's radiance for the shade pass: the scene's sky probe (the root's first spherical one) or else the root's
-     * ambient lights, as nine SH coefficients.
+     * The sky's radiance for the shade pass: the scene's sky probe (the root's first spherical one) times the root's
+     * ambient lights where it has any, as PBRLighting's USE_AMBIENT_LIGHT scales a probe (the hour's dimming), or else the
+     * ambient lights alone; nine SH coefficients.
      */
     private Vector3f[] sky() {
         var ambient = new Vector3f();
+        boolean anyAmbient = false;
+        Vector3f[] probe = null;
         for (var light : scene.getLocalLightList()) {
             switch (light) {
-                case LightProbe probe when probe.isEnabled() && probe.getAreaType() == LightProbe.AreaType.Spherical
-                        && probe.getShCoeffs() != null -> {
-                    return skyRadiance(probe.getShCoeffs());
+                case LightProbe sky when sky.isEnabled() && sky.getAreaType() == LightProbe.AreaType.Spherical
+                        && sky.getShCoeffs() != null -> probe = probe != null ? probe : skyRadiance(sky.getShCoeffs());
+                case AmbientLight flat when flat.isEnabled() -> {
+                    ambient.addLocal(flat.getColor().r, flat.getColor().g, flat.getColor().b);
+                    anyAmbient = true;
                 }
-                case AmbientLight flat when flat.isEnabled() -> ambient.addLocal(flat.getColor().r, flat.getColor().g, flat.getColor().b);
                 default -> { }
             }
         }
-        var even = new Vector3f[9];
-        Arrays.setAll(even, i -> i == 0 ? ambient : new Vector3f());
-        return even;
+        if (probe == null) {
+            var even = new Vector3f[9];
+            Arrays.setAll(even, i -> i == 0 ? ambient : new Vector3f());
+            return even;
+        }
+        if (anyAmbient) {
+            for (var coefficient : probe) {
+                coefficient.multLocal(ambient);
+            }
+        }
+        return probe;
     }
 
     /**

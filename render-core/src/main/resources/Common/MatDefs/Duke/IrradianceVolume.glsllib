@@ -52,3 +52,60 @@ vec4 volumeIrradiance(sampler2D atlas, vec3 origin, float spacing, vec3 counts, 
     }
     return total > 0.0 ? vec4(sum / total, 1.0) : vec4(0.0);
 }
+
+#ifdef GI_VOLUME
+// The volumes a view binds for PBRLighting (uz.dukeengine.render.VolumeLighting), up to four, finest first: each its
+// atlas, origin and spacing (w), counts and first cell. Samplers in an array take only constant indices in GLSL 1.50.
+uniform int g_VolumeCount;
+uniform sampler2D g_VolumeAtlas0;
+uniform sampler2D g_VolumeAtlas1;
+uniform sampler2D g_VolumeAtlas2;
+uniform sampler2D g_VolumeAtlas3;
+uniform vec4 g_VolumeGrid[4];
+uniform vec3 g_VolumeCounts[4];
+uniform vec3 g_VolumeFirst[4];
+// False in a geometry's later passes, which add lights only.
+uniform bool g_VolumesLit;
+// The picture shows the volumes' diffuse light alone, as a white surface would have it.
+uniform bool g_VolumeShow;
+
+// How much of a point a volume takes: all of it inside, falling to nothing across its outermost cell.
+float volumeFade(vec4 grid, vec3 counts, vec3 point, vec3 normal) {
+    vec3 at = (point + normal * (VOLUME_NORMAL_BIAS * grid.w) - grid.xyz) / grid.w;
+    vec3 inside = min(at, counts - 1.0 - at);
+    return clamp(min(min(inside.x, inside.y), inside.z), 0.0, 1.0);
+}
+
+// sum with volume v added: it takes its share of what the finer volumes before it left (sum.a), as probeWeights does.
+vec4 volumeAdd(vec4 sum, sampler2D atlas, int v, vec3 point, vec3 normal) {
+    float fade = volumeFade(g_VolumeGrid[v], g_VolumeCounts[v], point, normal);
+    if (fade <= 0.0) {
+        return sum;
+    }
+    vec4 e = volumeIrradiance(atlas, g_VolumeGrid[v].xyz, g_VolumeGrid[v].w, g_VolumeCounts[v], g_VolumeFirst[v], point, normal);
+    float share = (1.0 - sum.a) * e.a * fade;
+    return vec4(sum.rgb + e.rgb * share, sum.a + share);
+}
+
+// rgb the irradiance the volumes give the point, already weighted by a, the share of it they hold; the light probes
+// light the rest.
+vec4 volumesIrradiance(vec3 point, vec3 normal) {
+    vec4 sum = vec4(0.0);
+    if (!g_VolumesLit) {
+        return sum;
+    }
+    if (g_VolumeCount > 0) {
+        sum = volumeAdd(sum, g_VolumeAtlas0, 0, point, normal);
+    }
+    if (g_VolumeCount > 1 && sum.a < 1.0) {
+        sum = volumeAdd(sum, g_VolumeAtlas1, 1, point, normal);
+    }
+    if (g_VolumeCount > 2 && sum.a < 1.0) {
+        sum = volumeAdd(sum, g_VolumeAtlas2, 2, point, normal);
+    }
+    if (g_VolumeCount > 3 && sum.a < 1.0) {
+        sum = volumeAdd(sum, g_VolumeAtlas3, 3, point, normal);
+    }
+    return sum;
+}
+#endif

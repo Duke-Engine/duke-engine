@@ -20,6 +20,9 @@ import com.jme3.math.Vector3f;
 import com.jme3.post.FilterPostProcessor;
 import com.jme3.post.filters.BloomFilter;
 import com.jme3.renderer.Camera;
+import com.jme3.post.SceneProcessor;
+import com.jme3.profile.AppProfiler;
+import com.jme3.renderer.ViewPort;
 import com.jme3.renderer.queue.RenderQueue;
 import com.jme3.renderer.queue.RenderQueue.ShadowMode;
 import com.jme3.scene.Geometry;
@@ -59,6 +62,8 @@ import uz.dukeengine.render.AutoLod;
 import uz.dukeengine.render.OcclusionCulling;
 import uz.dukeengine.render.Quality;
 import uz.dukeengine.render.ClusteredLights;
+import uz.dukeengine.render.IrradianceVolume;
+import uz.dukeengine.render.VolumeLighting;
 import uz.dukeengine.render.GtaoFilter;
 import uz.dukeengine.render.HeightFogFilter;
 import uz.dukeengine.render.Lens;
@@ -92,13 +97,18 @@ import uz.dukeengine.render.Water;
  * {@code hour-<h>}, which turns the atmosphere on with the sun where a made-up summer day has it at that hour, 6 and 18
  * being just over the horizon; sky-view, which looks toward the sun from near the ground, and shaft-view, which does so from behind the scene, so that what stands in it breaks the light; move-sun, which lets the sun
  * walk 0.15 degrees a frame and so prices the sky made anew); volume (in bleed, white-room or axes: an irradiance volume over the
- * scene captured whole a few times, each a bounce more, its probes read back on VOLUME lines with what a probe costs, and the bench ends); in the scene water, a lake with a sloping bottom, boxes about 0.6, 3.4 and 5 metres down, a pier, a pillar and a buoy, the words low (the camera at the water's level, looking across), glint (the same with the sun low over the far shore), over (the camera over the lake, which fills most of the picture, for pricing), pair (the waves still, and a second shot a frame after the first, to tell what flickers), shore, prop (close on a pillar and its reflection) and no-water (the lake with no water over it, to price it), output folder. {@code -Dbench.models=<folder>} dresses the scenes
+ * scene captured whole a few times, each a bounce more, its probes read back on VOLUME lines with what a probe costs, and the bench ends);
+ * gi-volume (workshop, interior, bleed: a fixed irradiance volume over the room or the strip, outdoor: the clipmap round the eye; SSGI off, the
+ * volumes refreshed a few probes a frame as a game has them, over a warmup long enough to capture each probe about twice; the refresh's
+ * cost a frame on a VOLUME line) and show-gi (the same, the picture the volumes' diffuse light alone through the rest of the chain); in the scene water, a lake with a sloping bottom, boxes about 0.6, 3.4 and 5 metres down, a pier, a pillar and a buoy, the words low (the camera at the water's level, looking across), glint (the same with the sun low over the far shore), over (the camera over the lake, which fills most of the picture, for pricing), pair (the waves still, and a second shot a frame after the first, to tell what flickers), shore, prop (close on a pillar and its reflection) and no-water (the lake with no water over it, to price it), output folder. {@code -Dbench.models=<folder>} dresses the scenes
  * in real models ({@code <folder>/<name>/out/<name>.glb}); without it they are made of boxes. With an atmosphere the
  * CSV line has two more columns: the last sky's painting (off the frame) and probe baking (on it), in milliseconds.
  */
 public final class RenderBench extends SimpleApplication {
 
     private static final int WARMUP = 120;
+    /** The warmup with gi-volume: the volumes' probes captured about twice at the frame's budget before the measured frames. */
+    private static final int GI_WARMUP = 1200;
     private static final int MEASURED = 240;
     /** The density of the fog at height 0 that the word {@code fog} asks for: a light morning haze, 5% of the light through 750 metres. */
     private static final float FOG = 0.004f;
@@ -151,6 +161,13 @@ public final class RenderBench extends SimpleApplication {
     private final List<Integer> drawnTriangles = new ArrayList<>();
     private OcclusionCulling occlusion;
     private RoomProbes rooms;
+    private final int warmup;
+    private VolumeLighting volumes;
+    private int[] refreshTimers;
+    private int frameTimer = -1;
+    private final List<Double> refreshGpus = new ArrayList<>();
+    private final List<Double> refreshCpus = new ArrayList<>();
+    private final List<Integer> refreshed = new ArrayList<>();
     private final List<Double> relights = new ArrayList<>();
 
     private RenderBench(String scene, String label, Path out) {
@@ -159,6 +176,7 @@ public final class RenderBench extends SimpleApplication {
         this.picture = settings(scene, label);
         this.asked = words(label);
         this.out = out;
+        this.warmup = giVolume(asked) ? GI_WARMUP : WARMUP;
     }
 
     public static void main(String[] args) throws IOException {
@@ -176,6 +194,11 @@ public final class RenderBench extends SimpleApplication {
         app.setShowSettings(false);
         app.setPauseOnLostFocus(false);
         app.start();
+    }
+
+    /** Whether the words ask for irradiance volumes: gi-volume, or show-gi which shows their light. */
+    static boolean giVolume(List<String> words) {
+        return words.contains("gi-volume") || words.contains("show-gi");
     }
 
     /** The words of a label, {@code cinematic} (a lens in focus, a shutter, the warm grade and a vignette) spelled out. */
@@ -204,7 +227,7 @@ public final class RenderBench extends SimpleApplication {
                 full.shafts() && !left.contains("no-shafts"), full.reflections() && !left.contains("no-ssr"),
                 lens(scene, left), left.stream().filter(word -> word.startsWith("lut-")).map(word -> "Common/Luts/" + word.substring(4) + ".png")
                         .findFirst().orElse(null), left.contains("vignette") ? VIGNETTE : 0f, full.clusteredLights() && !left.contains("no-clusters"),
-                full.screenSpaceGi() && !left.contains("no-ssgi"), scene.equals("water") && !left.contains("no-water"),
+                full.screenSpaceGi() && !left.contains("no-ssgi") && !giVolume(left), scene.equals("water") && !left.contains("no-water"),
                 full.autoInstancing() && !left.contains("no-instancing"), full.autoLod() && !left.contains("no-lod"), full.occlusionCulling() && !left.contains("no-occlusion"));
     }
 
@@ -1545,6 +1568,9 @@ public final class RenderBench extends SimpleApplication {
             clusters = new ClusteredLights();
             viewPort.addProcessor(clusters);
         }
+        if (giVolume(asked) && VolumeLighting.supported(renderer.getCaps())) {
+            giVolumes();
+        }
         if (picture.lens().depthOfField() && asked.stream().noneMatch(word -> word.startsWith("focus-"))) {
             picture = picture.withLens(picture.lens().withFocus(focusOn()));
         }
@@ -1579,7 +1605,7 @@ public final class RenderBench extends SimpleApplication {
             viewPort.addProcessor(post);
             return;
         }
-        var shown = asked.stream().filter(word -> word.startsWith("show-") && !word.equals("show-ssgi")).findFirst();
+        var shown = asked.stream().filter(word -> word.startsWith("show-") && !word.equals("show-ssgi") && !word.equals("show-gi")).findFirst();
         if (shown.isPresent()) {
             post.addFilter(new BufferView(BufferView.Shown.valueOf(shown.get().substring(5).toUpperCase(Locale.ROOT))));
             viewPort.addProcessor(post);
@@ -1658,10 +1684,11 @@ public final class RenderBench extends SimpleApplication {
         // With fast, the same motion at up to 25 times the speed, to and fro so that nothing leaves the scene.
         float speed = asked.contains("fast") ? 25f * FastMath.sin(frame * 0.05f) : 1f;
         if (waves != null) {
-            waves.seconds(asked.contains("pair") ? (WARMUP + MEASURED + 1) / 60f : frame / 60f);
+            waves.seconds(asked.contains("pair") ? (warmup + MEASURED + 1) / 60f : frame / 60f);
             // With pair the waves stand still (and a second shot comes a frame after the first): what is left to differ is the chain's noise, TAA's settling.
         }
-        if (asked.contains("move-camera")) {
+        // With a longer warmup the camera starts later, to stand where it does in a run without it at the measured frames.
+        if (asked.contains("move-camera") && frame > warmup - WARMUP) {
             cam.setLocation(cam.getLocation().add(cam.getLeft().mult(0.02f * speed)));
             cam.setRotation(new Quaternion().fromAngleAxis(0.0004f * speed, Vector3f.UNIT_Y).mult(cam.getRotation()));
         }
@@ -1684,7 +1711,7 @@ if (asked.contains("move-units")) {
             float turn = frame * 0.03f + i;
             swarm.get(i).setPosition(swarmAt.get(i).add(circle * FastMath.cos(turn), 0f, circle * FastMath.sin(turn)));
         }
-        if (frame > WARMUP && frame <= WARMUP + MEASURED) {
+        if (frame > warmup && frame <= warmup + MEASURED) {
             frames.add(tpf);
             var stats = new int[13];
             renderer.getStatistics().getData(stats);
@@ -1694,29 +1721,118 @@ if (asked.contains("move-units")) {
             if (clusters != null) {
                 sortMillis += clusters.sortMillis();
             }
+            if (volumes != null) {
+                refreshCpus.add((double) volumes.refreshMillis());
+                refreshed.add(volumes.refreshed());
+            }
         }
-        if (frame == WARMUP + MEASURED + 1) {
+        if (frame == warmup + MEASURED + 1) {
             shots.takeScreenshot();
         }
-        if (asked.contains("pair") && frame == WARMUP + MEASURED + 2) {
+        if (asked.contains("pair") && frame == warmup + MEASURED + 2) {
             shots.setFileName(scene + "_" + label.replace(',', '+') + "_next");
             shots.takeScreenshot();
         }
-        if (frame == WARMUP + MEASURED + 5) {
+        if (frame == warmup + MEASURED + 5) {
             report();
             stop();
         }
         if (timers != null) {
-            // The GPU's time for the frame about to be drawn, read two frames on (a query is not ready sooner).
-            if (frame > 2 + WARMUP && frame <= 2 + WARMUP + MEASURED) {
-                int old = timers[(frame - 2) % timers.length];
+            // The GPU's time for the frame about to be drawn, read three frames on (a query is not ready sooner, and with the
+            // volumes' captures or another program on the GPU not two frames on).
+            if (frame > 3 + warmup && frame <= 3 + warmup + MEASURED) {
+                int old = timers[(frame - 3) % timers.length];
                 if (renderer.isTaskResultAvailable(old)) {
                     gpus.add(renderer.getProfilingTime(old) / 1e6);
                 }
+                if (refreshTimers != null) {
+                    int refresh = refreshTimers[(frame - 3) % refreshTimers.length];
+                    if (renderer.isTaskResultAvailable(refresh)) {
+                        refreshGpus.add(renderer.getProfilingTime(refresh) / 1e6);
+                    }
+                }
             }
-            renderer.startProfiling(timers[frame % timers.length]);
+            frameTimer = timers[frame % timers.length];
+            if (volumes == null) {
+                renderer.startProfiling(frameTimer);
+            }
         }
         submitted = -System.nanoTime();
+    }
+
+    /**
+     * The words gi-volume and show-gi: the volumes over the scene, between two processors that time their refresh on the GPU
+     * apart from the frame's (time queries do not nest), the frame's timer started after it.
+     */
+    private void giVolumes() {
+        volumes = new VolumeLighting(assetManager, rootNode);
+        if (asked.contains("show-gi")) {
+            volumes.showLightOnly();
+        }
+        switch (scene) {
+            case "workshop" -> volumes.add(IrradianceVolume.fixed(new Vector3f(-5f, 0f, -3.5f), new Vector3f(5f, 4f, 3.5f), 1f));
+            case "interior" -> volumes.add(IrradianceVolume.fixed(new Vector3f(-7f, -1.6f, -5f), new Vector3f(7f, 2f, 5f), 1f));
+            // The strip, the balls and the red wall's face toward them.
+            case "bleed" -> volumes.add(IrradianceVolume.fixed(new Vector3f(-6f, -1f, -6f), new Vector3f(6f, 3f, 1f), 1f));
+            case "outdoor" -> volumes.outdoors(true);
+            default -> throw new IllegalArgumentException("no irradiance volume over the scene " + scene);
+        }
+        try {
+            refreshTimers = renderer.generateProfilingTasks(4);
+        } catch (RuntimeException e) {
+            refreshTimers = null;
+        }
+        viewPort.addProcessor(new Bracket(() -> {
+            if (refreshTimers != null) {
+                renderer.startProfiling(refreshTimers[frame % refreshTimers.length]);
+            }
+        }));
+        viewPort.addProcessor(volumes);
+        viewPort.addProcessor(new Bracket(() -> {
+            if (refreshTimers != null) {
+                renderer.stopProfiling();
+            }
+            if (frameTimer >= 0) {
+                renderer.startProfiling(frameTimer);
+            }
+        }));
+    }
+
+    /** A processor that only runs {@code atPreFrame} where it stands among the view's processors. */
+    private record Bracket(Runnable atPreFrame) implements SceneProcessor {
+        @Override
+        public void initialize(com.jme3.renderer.RenderManager rm, ViewPort vp) {
+        }
+
+        @Override
+        public void reshape(ViewPort vp, int w, int h) {
+        }
+
+        @Override
+        public boolean isInitialized() {
+            return true;
+        }
+
+        @Override
+        public void preFrame(float tpf) {
+            atPreFrame.run();
+        }
+
+        @Override
+        public void postQueue(RenderQueue rq) {
+        }
+
+        @Override
+        public void postFrame(FrameBuffer out) {
+        }
+
+        @Override
+        public void cleanup() {
+        }
+
+        @Override
+        public void setProfiler(AppProfiler profiler) {
+        }
     }
 
     /**
@@ -2024,6 +2140,11 @@ if (asked.contains("move-units")) {
         }
         if (clusters != null) {
             System.out.printf(Locale.ROOT, "clusters: %d lights sorted, %.3f ms a frame to sort them%n", clusters.sorted(), sortMillis / frames.size());
+        }
+        if (volumes != null) {
+            System.out.printf(Locale.ROOT, "VOLUME refresh a frame: cpu %.3f ms gpu %.3f ms, %.1f probes (the frame's gpu above leaves it out)%n",
+                    refreshCpus.stream().mapToDouble(Double::doubleValue).average().orElse(Double.NaN),
+                    refreshGpus.stream().mapToDouble(Double::doubleValue).average().orElse(Double.NaN), mean(refreshed));
         }
         if (localFilter != null) {
             System.out.println("local shadows: maps drawn " + localFilter.mapsDrawn() + ", kept " + localFilter.mapsKept() + " (last frame)");

@@ -5,6 +5,9 @@
 #ifdef CLUSTERED
   #import "Common/ShaderLib/LightClusters.glsllib"
 #endif
+#ifdef GI_VOLUME
+  #import "Common/MatDefs/Duke/IrradianceVolume.glsllib"
+#endif
 
 // The normal map's tangent frame is also the clear coat's own normal map's.
 #if defined(NORMALMAP) || defined(PARALLAXMAP) || defined(CLEARCOAT_NORMALMAP)
@@ -412,17 +415,25 @@ void main(){
         gl_FragColor.rgb += directLighting * fallOff;
     }
 
+    #ifdef GI_VOLUME
+        // The volumes' diffuse light where they hold the pixel; the probes' diffuse light only what they leave, their specular all.
+        vec4 volumeLight = volumesIrradiance(wPosition, normal);
+        vec4 probeDiffuse = diffuseColor * (1.0 - volumeLight.a);
+    #else
+        vec4 probeDiffuse = diffuseColor;
+    #endif
+
     #if NB_PROBES >= 1
         vec3 color1 = vec3(0.0);
         vec3 color2 = vec3(0.0);
         vec3 color3 = vec3(0.0);
-        float depth1 = renderProbe(viewDir, wPosition, normal, norm, Roughness, diffuseColor, specularColor, ndotv, ao, g_LightProbeData, g_ShCoeffs, g_PrefEnvMap, color1);
+        float depth1 = renderProbe(viewDir, wPosition, normal, norm, Roughness, probeDiffuse, specularColor, ndotv, ao, g_LightProbeData, g_ShCoeffs, g_PrefEnvMap, color1);
         float depth2 = 0.0;
         #if NB_PROBES >= 2
-            depth2 = renderProbe(viewDir, wPosition, normal, norm, Roughness, diffuseColor, specularColor, ndotv, ao, g_LightProbeData2, g_ShCoeffs2, g_PrefEnvMap2, color2);
+            depth2 = renderProbe(viewDir, wPosition, normal, norm, Roughness, probeDiffuse, specularColor, ndotv, ao, g_LightProbeData2, g_ShCoeffs2, g_PrefEnvMap2, color2);
         #endif
         #if NB_PROBES == 3
-            renderProbe(viewDir, wPosition, normal, norm, Roughness, diffuseColor, specularColor, ndotv, ao, g_LightProbeData3, g_ShCoeffs3, g_PrefEnvMap3, color3);
+            renderProbe(viewDir, wPosition, normal, norm, Roughness, probeDiffuse, specularColor, ndotv, ao, g_LightProbeData3, g_ShCoeffs3, g_PrefEnvMap3, color3);
         #endif
 
         // Probes come narrowest first: a room is its walls' worth of the pixel, what the room leaves is the sky's.
@@ -456,6 +467,15 @@ void main(){
 
     #endif
 
+    #ifdef GI_VOLUME
+        // Irradiance, where the probes' SH is irradiance over pi; the hour's ambient is in it from the capture's sky already.
+        vec3 volumeDiffuse = diffuseColor.rgb * volumeLight.rgb / PI * ao;
+        #if defined(CLEARCOAT) || defined(SHEEN)
+            volumeDiffuse *= indirectKeep;
+        #endif
+        gl_FragColor.rgb += volumeDiffuse;
+    #endif
+
     #if defined(EMISSIVE) || defined (EMISSIVEMAP)
         #ifdef EMISSIVEMAP
             vec4 emissive = texture2D(m_EmissiveMap, newTexCoord);
@@ -474,6 +494,11 @@ void main(){
     #ifdef AMBIENT
         if (g_AmbientLightColor.rgb != vec3(0.0)) {
             gl_FragColor.rgb += albedo.rgb * m_Ambient.rgb;
+        }
+    #endif
+    #ifdef GI_VOLUME
+        if (g_VolumeShow) {
+            gl_FragColor.rgb = volumeLight.rgb / PI;
         }
     #endif
     gl_FragColor.a = alpha;
