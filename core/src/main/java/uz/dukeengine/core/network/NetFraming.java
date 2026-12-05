@@ -72,7 +72,8 @@ public final class NetFraming {
             case ChatLine line -> TALK + " " + line.sender() + " "
                     + (line.recipients().isEmpty() ? "-" : line.recipients().stream().map(String::valueOf)
                             .collect(java.util.stream.Collectors.joining(":")))
-                    + " " + java.net.URLEncoder.encode(line.text(), java.nio.charset.StandardCharsets.UTF_8);
+                    + " " + oneLine(java.net.URLEncoder.encode(line.text(), java.nio.charset.StandardCharsets.UTF_8),
+                            "a chat line");
             case Resent resent -> RESENT + " " + resent.playerIndex();
         };
     }

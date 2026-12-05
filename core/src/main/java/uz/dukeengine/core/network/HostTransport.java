@@ -47,7 +47,7 @@ public final class HostTransport implements Transport, AutoCloseable {
     }
 
     /** Something that came in from a guest: a message, or the end of its link. */
-    private record Arrival(int playerIndex, NetMessage message) {
+    private record Arrival(int playerIndex, NetMessage message, String line) {
     }
 
     private final PacketCodec codec;
@@ -135,7 +135,7 @@ public final class HostTransport implements Transport, AutoCloseable {
     /** The link to {@code playerIndex} let go at the next pump, after whatever arrived from it before. */
     @Override
     public void drop(int playerIndex) {
-        inbox.add(new Arrival(playerIndex, null));
+        inbox.add(new Arrival(playerIndex, null, null));
     }
 
     @Override
@@ -156,7 +156,7 @@ public final class HostTransport implements Transport, AutoCloseable {
     private void relay(Arrival arrival) {
         for (var link : links.values()) {
             if (link.playerIndex != arrival.playerIndex()) {
-                write(link, arrival.message());
+                writeLine(link, arrival.line());
             }
         }
     }
@@ -191,7 +191,7 @@ public final class HostTransport implements Transport, AutoCloseable {
             // A write failure is the same news as a read failure; queue it so it
             // is reported in order rather than in the middle of a send.
             link.open = false;
-            inbox.add(new Arrival(link.playerIndex, null));
+            inbox.add(new Arrival(link.playerIndex, null, null));
         }
     }
 
@@ -214,13 +214,14 @@ public final class HostTransport implements Transport, AutoCloseable {
                     LOG.warning(() -> "guest " + link.playerIndex + " sent what is not its to send; let go: " + message);
                     break;
                 }
-                inbox.add(new Arrival(link.playerIndex, message));
+                // Written as it will be relayed, here: a line that cannot be lets this guest go, not the game's thread.
+                inbox.add(new Arrival(link.playerIndex, message, NetFraming.encode(message, codec)));
             }
         } catch (RuntimeException unreadable) {
             // a line nobody can read: without its end told, the game would wait on this guest for good
             LOG.log(Level.WARNING, "a line nobody can read from guest " + link.playerIndex + "; let go", unreadable);
         }
-        inbox.add(new Arrival(link.playerIndex, null)); // the end of the link is the news
+        inbox.add(new Arrival(link.playerIndex, null, null)); // the end of the link is the news
     }
 
     /**

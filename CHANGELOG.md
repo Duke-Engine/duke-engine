@@ -82,6 +82,11 @@ A save whose count of ids, places or texts does not fit what follows it is refus
 `GameSnapshot.load` still resets the world before it reads: after a refusal, load a fresh world, or the one again.
 Nothing to change.
 
+A host writes each guest's message for relaying on that guest's reader thread, as it arrives: one that its codec would
+write too long or with a line break, or a chat line too long once encoded, lets that guest go there, rather than
+throwing on the simulation's thread or sending the others a line their channels end on. A chat line said too long now
+throws `IllegalArgumentException` where it is said. Nothing to change.
+
 ## 0.10.1
 
 A thread that ever loaded through an asset manager no longer keeps it alive: the per-thread loaders and locators are

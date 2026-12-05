@@ -100,4 +100,37 @@ class HostTransportTest {
             assertEquals(List.of(2), game.lost(), "a resend after its end");
         }
     }
+
+    /**
+     * A guest's line that would be too long to relay — its packet as the game's codec writes it again, or its chat line
+     * encoded — lets that guest go on its reader's thread: never a throw on the game's, never a line too long for the
+     * others' channels.
+     */
+    @Test
+    void aLineThatWouldBeTooLongToRelayLetsItsGuestGo() throws InterruptedException {
+        var swelling = new PacketCodec() {
+            @Override
+            public String encode(CommandPacket packet) {
+                return CODEC.encode(packet) + (packet.frame() == 9 ? " " + "x".repeat(LineChannel.MAX_LINE) : "");
+            }
+
+            @Override
+            public CommandPacket decode(String line) {
+                return CODEC.decode(line);
+            }
+        };
+        for (var said : List.of(NetFraming.encode(new CommandPacket(9, 2, List.of()), CODEC),
+                "T 2 - " + "\u00e9".repeat(200_000))) {
+            try (var host = new HostTransport(swelling)) {
+                var game = hosted(host);
+                game.guest2().send(said);
+                pumpUntil(host, () -> !game.lost().isEmpty());
+
+                assertEquals(List.of(2), game.lost(), "kept on");
+                assertTrue(game.heard().isEmpty(), "taken in");
+                game.guest3().close();
+                assertEquals(null, game.guest3().receive(), "relayed");
+            }
+        }
+    }
 }
