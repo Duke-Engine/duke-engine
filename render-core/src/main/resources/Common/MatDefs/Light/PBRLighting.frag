@@ -416,30 +416,24 @@ void main(){
     }
 
     #ifdef GI_VOLUME
-        // The volumes' diffuse light where they hold the pixel; the probes' diffuse light only what they leave. Of the specular
-        // a rough surface's volumes take their share too (volumeReflects): the room's light round its reflection, not the sky's.
-        vec3 volumeRay = normalize(getSpecularDominantDir(normal, reflect(-viewDir, normal), Roughness * Roughness));
-        vec3 volumeToward;
-        vec4 volumeLight = volumesIrradiance2(wPosition, norm, normal, volumeRay, volumeToward);
+        // The volumes' diffuse light where they hold the pixel; the probes' diffuse light only what they leave, their specular all.
+        vec4 volumeLight = volumesIrradiance(wPosition, norm, normal);
         vec4 probeDiffuse = diffuseColor * (1.0 - volumeLight.a);
-        float volumeMirror = volumeReflects(Roughness) * volumeLight.a;
-        vec4 probeSpecular = specularColor * (1.0 - volumeMirror);
     #else
         vec4 probeDiffuse = diffuseColor;
-        vec4 probeSpecular = specularColor;
     #endif
 
     #if NB_PROBES >= 1
         vec3 color1 = vec3(0.0);
         vec3 color2 = vec3(0.0);
         vec3 color3 = vec3(0.0);
-        float depth1 = renderProbe(viewDir, wPosition, normal, norm, Roughness, probeDiffuse, probeSpecular, ndotv, ao, g_LightProbeData, g_ShCoeffs, g_PrefEnvMap, color1);
+        float depth1 = renderProbe(viewDir, wPosition, normal, norm, Roughness, probeDiffuse, specularColor, ndotv, ao, g_LightProbeData, g_ShCoeffs, g_PrefEnvMap, color1);
         float depth2 = 0.0;
         #if NB_PROBES >= 2
-            depth2 = renderProbe(viewDir, wPosition, normal, norm, Roughness, probeDiffuse, probeSpecular, ndotv, ao, g_LightProbeData2, g_ShCoeffs2, g_PrefEnvMap2, color2);
+            depth2 = renderProbe(viewDir, wPosition, normal, norm, Roughness, probeDiffuse, specularColor, ndotv, ao, g_LightProbeData2, g_ShCoeffs2, g_PrefEnvMap2, color2);
         #endif
         #if NB_PROBES == 3
-            renderProbe(viewDir, wPosition, normal, norm, Roughness, probeDiffuse, probeSpecular, ndotv, ao, g_LightProbeData3, g_ShCoeffs3, g_PrefEnvMap3, color3);
+            renderProbe(viewDir, wPosition, normal, norm, Roughness, probeDiffuse, specularColor, ndotv, ao, g_LightProbeData3, g_ShCoeffs3, g_PrefEnvMap3, color3);
         #endif
 
         // Probes come narrowest first: a room is its walls' worth of the pixel, what the room leaves is the sky's.
@@ -476,19 +470,10 @@ void main(){
     #ifdef GI_VOLUME
         // Irradiance, where the probes' SH is irradiance over pi; the hour's ambient is in it from the capture's sky already.
         vec3 volumeDiffuse = diffuseColor.rgb * volumeLight.rgb / PI * ao;
-        // As renderProbe's specular, with the volumes' light round the ray (radiance, over pi; weighted by their share already)
-        // for the prefiltered map's.
-        // Ssr.frag takes back this same term where the screen's reflection is good (its probeTerm).
-        vec3 volumeSpecular = volumeToward / PI * integrateBRDFApprox(specularColor.rgb, Roughness, ndotv) * volumeReflects(Roughness) * ao;
-        #ifdef HORIZON_FADE
-            float volumeHorizon = clamp(1.0 + (1.0 - Roughness) * dot(reflect(-viewDir, normal), norm), 0.0, 1.0);
-            volumeSpecular *= volumeHorizon * volumeHorizon;
-        #endif
         #if defined(CLEARCOAT) || defined(SHEEN)
             volumeDiffuse *= indirectKeep;
-            volumeSpecular *= indirectKeep;
         #endif
-        gl_FragColor.rgb += volumeDiffuse + volumeSpecular;
+        gl_FragColor.rgb += volumeDiffuse;
     #endif
 
     #if defined(EMISSIVE) || defined (EMISSIVEMAP)

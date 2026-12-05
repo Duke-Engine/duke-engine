@@ -357,38 +357,6 @@ public final class VolumeLighting implements SceneProcessor, IrradianceVolumes {
     public void setProfiler(AppProfiler profiler) {
     }
 
-    /**
-     * Sets on a filter's {@code material} what {@code IrradianceVolume.glsllib} reads, under its own names (VolumeAtlas0 for
-     * g_VolumeAtlas0 and so on), and its Volume define, while the volumes of {@code renderManager} are bound for
-     * {@code camera}; clears Volume otherwise, so that the filter draws as it would with no volumes at all.
-     */
-    public static void bindTo(Material material, RenderManager renderManager, Camera camera) {
-        if (renderManager.getIrradianceVolumes() instanceof VolumeLighting volumes && volumes.drawsFor(camera)) {
-            volumes.params(material);
-        } else if (material.getParam("Volume") != null) {
-            material.clearParam("Volume");
-        }
-    }
-
-    private void params(Material material) {
-        for (int v = 0; v < MOST_READ; v++) {
-            // A slot not read is the first atlas again, as in bind.
-            material.setTexture("VolumeAtlas" + v, read.get(v < read.size() ? v : 0).shown().getColorTarget().getTexture());
-        }
-        material.setInt("VolumeCount", read.size());
-        material.setParam("VolumeGrid", VarType.Vector4Array, grids);
-        material.setParam("VolumeCounts", VarType.Vector3Array, counts);
-        material.setParam("VolumeFirst", VarType.Vector3Array, firsts);
-        material.setParam("VolumeFadeLow", VarType.Vector3Array, fadeLows);
-        material.setParam("VolumeFadeHigh", VarType.Vector3Array, fadeHighs);
-        material.setBoolean("VolumesLit", true);
-        material.setBoolean("VolumeShow", false);
-        // A filter's fragment is no surface's: nothing is covered. The depth sampler reads the first atlas, a 2D texture too.
-        material.setVector2("VolumeNearFar", Vector2f.ZERO);
-        material.setTexture("VolumeDepth", read.getFirst().shown().getColorTarget().getTexture());
-        material.setBoolean("Volume", true);
-    }
-
     @Override
     public boolean drawsFor(Camera camera) {
         return camera != null && camera == this.camera && !read.isEmpty();
