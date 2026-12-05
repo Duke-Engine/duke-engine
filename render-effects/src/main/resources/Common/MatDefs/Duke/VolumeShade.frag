@@ -5,6 +5,7 @@
 
 const int BATCH = 8;
 const int MOST_LIGHTS = 16;
+const int SUNLESS = 16;
 // The diffuse colour of what is not drawn by PBRLighting, whose own SceneBuffers write none.
 const vec3 GREY = vec3(0.5);
 const float PI = 3.14159265;
@@ -29,6 +30,8 @@ uniform vec3 m_VolumeOrigin;
 uniform float m_VolumeSpacing;
 uniform vec3 m_VolumeCounts;
 uniform vec3 m_VolumeFirst;
+uniform vec3 m_SunlessFrom[SUNLESS];
+uniform vec3 m_SunlessTo[SUNLESS];
 
 vec3 sky(vec3 d) {
     vec3 radiance = m_Sky[0]
@@ -86,9 +89,21 @@ void main() {
     vec4 albedo = texelFetch(m_Albedo, pixel, 0);
     vec3 diffuse = albedo.a > 0.0 ? albedo.rgb : GREY;
 
-    vec3 light = m_SunColour * max(0.0, dot(normal, -m_SunDirection)) * sunVisibility(point, normal);
+    // Inside a room the sun never reaches the picture draws no directional light, the sun's or another's.
+    bool sunless = false;
+    for (int i = 0; i < SUNLESS; i++) {
+        sunless = sunless || all(greaterThan(point, m_SunlessFrom[i])) && all(lessThan(point, m_SunlessTo[i]));
+    }
+    // No sun leaves its map and matrix unset, and their NaN would not be taken away by a colour of 0.
+    vec3 light = vec3(0.0);
+    if (!sunless && any(greaterThan(m_SunColour, vec3(0.0)))) {
+        light = m_SunColour * max(0.0, dot(normal, -m_SunDirection)) * sunVisibility(point, normal);
+    }
     for (int i = 0; i < m_LightCount; i++) {
         vec4 colour = m_Lights[i * 3];
+        if (sunless && colour.w < 0.5) {
+            continue;
+        }
         vec4 lightDir;
         vec3 lightVec;
         lightComputeDir(point, colour.w, m_Lights[i * 3 + 1], lightDir, lightVec);

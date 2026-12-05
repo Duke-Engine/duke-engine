@@ -860,6 +860,9 @@ final class DukeRtsApp extends SimpleApplication {
     /** See {@link Duke3D#sunless}. */
     void sunless(List<Vector3f[]> boxes) {
         light.shadows().spare(boxes);
+        if (physicalLook != null && physicalLook.volumes() != null) {
+            physicalLook.volumes().sunless(boxes);
+        }
     }
 
     /** See {@link Duke3D#sunShadows}. */

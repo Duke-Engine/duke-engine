@@ -634,7 +634,8 @@ public final class Duke3D {
     /**
      * The rooms of the scene the sun never reaches, lit by their own lamps alone: each box its least and its greatest
      * corner in the world's coordinates. The sun's shadows leave what is inside one as drawn: under its own roof it
-     * would be all shadow, with no sun in the picture to take away. In place of those said before; none for an empty
+     * would be all shadow, with no sun in the picture to take away; the irradiance volumes' bounce
+     * takes no directional light from inside one either. In place of those said before; none for an empty
      * list. As many as {@link uz.dukeengine.render.SunShadowFilter#SPARED}. From any thread.
      */
     public void sunless(java.util.List<com.jme3.math.Vector3f[]> boxes) {

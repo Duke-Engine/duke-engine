@@ -60,6 +60,7 @@ public final class VolumeLighting implements SceneProcessor, IrradianceVolumes {
     private final Vector3f[] counts = new Vector3f[MOST_READ];
     private final Vector3f[] firsts = new Vector3f[MOST_READ];
     private final List<IrradianceVolume> released = new ArrayList<>();
+    private List<Vector3f[]> sunless = List.of();
     private boolean outdoors;
     private boolean showLightOnly;
     private RenderManager renderManager;
@@ -102,6 +103,12 @@ public final class VolumeLighting implements SceneProcessor, IrradianceVolumes {
             released.addAll(cascades);
             cascades.clear();
         }
+    }
+
+    /** The rooms the sun never reaches: see {@link VolumeCapture#sunless}. In place of those before. */
+    public void sunless(List<Vector3f[]> boxes) {
+        sunless = List.copyOf(boxes);
+        captures.values().forEach(capture -> capture.sunless(sunless));
     }
 
     /** The picture then shows only the volumes' diffuse light, as a white surface would have it: to see what they hold. */
@@ -202,7 +209,11 @@ public final class VolumeLighting implements SceneProcessor, IrradianceVolumes {
 
     private VolumeCapture captureOf(IrradianceVolume volume) {
         // One a volume: the sun's map is over the volume's box and would be drawn again at every change of volume.
-        return captures.computeIfAbsent(volume, v -> new VolumeCapture(assets, renderManager, scene, v.faceSize()));
+        return captures.computeIfAbsent(volume, v -> {
+            var capture = new VolumeCapture(assets, renderManager, scene, v.faceSize());
+            capture.sunless(sunless);
+            return capture;
+        });
     }
 
     private void releaseDropped() {

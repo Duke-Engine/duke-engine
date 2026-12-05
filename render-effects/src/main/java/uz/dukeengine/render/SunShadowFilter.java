@@ -94,16 +94,23 @@ public final class SunShadowFilter extends AbstractShadowFilter<SunCascades> {
         if (boxes.size() > SPARED) {
             LOG.warning("the sun's shadows spare " + SPARED + " rooms, not the " + boxes.size() + " asked: the last ones are shaded");
         }
-        // Always as many as there may be, the rest boxes with nothing in them: the shader is made once, not at each change.
         var from = new Vector3f[SPARED];
         var to = new Vector3f[SPARED];
+        pack(boxes, from, to);
+        material.setInt("Spared", SPARED);
+        material.setParam("SparedFrom", VarType.Vector3Array, from);
+        material.setParam("SparedTo", VarType.Vector3Array, to);
+    }
+
+    /**
+     * {@code boxes}' corners into {@code from} and {@code to}, {@link #SPARED} each: always as many as there may be, the
+     * rest boxes with nothing in them, so that a shader is made once and not at each change.
+     */
+    static void pack(List<Vector3f[]> boxes, Vector3f[] from, Vector3f[] to) {
         for (int i = 0; i < SPARED; i++) {
             from[i] = i < boxes.size() ? boxes.get(i)[0] : Vector3f.UNIT_XYZ;
             to[i] = i < boxes.size() ? boxes.get(i)[1] : Vector3f.ZERO;
         }
-        material.setInt("Spared", SPARED);
-        material.setParam("SparedFrom", VarType.Vector3Array, from);
-        material.setParam("SparedTo", VarType.Vector3Array, to);
     }
 
     @Override

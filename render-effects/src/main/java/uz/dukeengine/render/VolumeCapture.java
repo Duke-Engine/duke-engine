@@ -53,6 +53,10 @@ import java.util.logging.Logger;
  * probe's four atlas texels as {@link ShL1#project} does. A probe that sees a quarter of back faces or more is marked
  * invalid, as standing inside a wall.
  *
+ * <p>Light is scoped as the picture scopes it only for the rooms the game declares sunless ({@link #sunless}): a light
+ * on a child node is seen everywhere else, and the directional ones other than the sun add unshadowed, as the picture
+ * draws them.
+ *
  * <p>On the render thread, outside a view's drawing, as {@link LocalProbes#bake}; whatever it changes of the render
  * manager is put back.
  *
@@ -87,7 +91,7 @@ public final class VolumeCapture {
     private final int faceSize;
     private final Material plain;
     private final Material preShadow;
-    private final Material shade;
+    final Material shade;
     private final Material project;
     private final Picture shadeQuad = new Picture("volume shade");
     private final Picture projectQuad = new Picture("volume project");
@@ -171,6 +175,7 @@ public final class VolumeCapture {
         projectQuad.updateGeometricState();
         Arrays.setAll(at, i -> new Vector3f());
         Arrays.setAll(lightData, i -> new Vector4f());
+        sunless(List.of());
     }
 
     /** Whether this GPU can capture: desktop GL 3.2 with float targets drawn several at once. */
@@ -223,6 +228,19 @@ public final class VolumeCapture {
         }
     }
 
+    /**
+     * The rooms the sun never reaches ({@link SunShadowFilter#spare}: each box its least and its greatest corner in the
+     * world, no more than {@link SunShadowFilter#SPARED}): what the capture sees inside one gets none of the directional
+     * lights, as the picture draws it, whatever lights it by lamps. In place of those before.
+     */
+    public void sunless(List<Vector3f[]> boxes) {
+        var from = new Vector3f[SunShadowFilter.SPARED];
+        var to = new Vector3f[SunShadowFilter.SPARED];
+        SunShadowFilter.pack(boxes, from, to);
+        shade.setParam("SunlessFrom", VarType.Vector3Array, from);
+        shade.setParam("SunlessTo", VarType.Vector3Array, to);
+    }
+
     /** The sun's map is drawn again at the next capture: something that stands in its light moved. */
     public void sunDirty() {
         sunDirty = true;
@@ -262,7 +280,7 @@ public final class VolumeCapture {
         var sun = sunOf(scene);
         var lamps = new ArrayList<Light>();
         for (var light : LocalShadowFilter.lightsUnder(scene, new ArrayList<>())) {
-            if (light.isEnabled() && (light instanceof PointLight || light instanceof SpotLight
+            if (light.isEnabled() && luminance(light) > 0f && (light instanceof PointLight || light instanceof SpotLight
                     || light instanceof DirectionalLight && light != sun)) {
                 lamps.add(light);
             }
@@ -372,14 +390,26 @@ public final class VolumeCapture {
         camera.setFrame(at, right.negateLocal(), up, forward);
     }
 
-    /** The first enabled directional light on the scene's root: the sun, the one light with a shadow here. */
-    private static DirectionalLight sunOf(Node scene) {
-        for (var light : scene.getLocalLightList()) {
-            if (light instanceof DirectionalLight sun && sun.isEnabled()) {
-                return sun;
+    /**
+     * The brightest enabled directional light anywhere under {@code scene}, by the luminance of its colour: the sun, the one
+     * light with a shadow here. The root's light may be a black one that only gives the picture's shadows their direction,
+     * the sun itself on a child; null with none that gives light.
+     */
+    static DirectionalLight sunOf(Node scene) {
+        DirectionalLight sun = null;
+        float brightest = 0f;
+        for (var light : LocalShadowFilter.lightsUnder(scene, new ArrayList<>())) {
+            if (light instanceof DirectionalLight directional && directional.isEnabled() && luminance(light) > brightest) {
+                sun = directional;
+                brightest = luminance(light);
             }
         }
-        return null;
+        return sun;
+    }
+
+    private static float luminance(Light light) {
+        var colour = light.getColor();
+        return 0.2126f * colour.r + 0.7152f * colour.g + 0.0722f * colour.b;
     }
 
     /** The sun's colour and way into the shade pass, its depth map over the volume drawn again if it has gone stale. */
