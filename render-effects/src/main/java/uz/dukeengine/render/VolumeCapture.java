@@ -11,6 +11,7 @@ import com.jme3.light.NullLightFilter;
 import com.jme3.light.PointLight;
 import com.jme3.light.SpotLight;
 import com.jme3.material.Material;
+import com.jme3.material.MaterialDef;
 import com.jme3.material.RenderState;
 import com.jme3.math.ColorRGBA;
 import com.jme3.math.FastMath;
@@ -27,6 +28,7 @@ import com.jme3.renderer.queue.RenderQueue;
 import com.jme3.scene.Geometry;
 import com.jme3.scene.Node;
 import com.jme3.scene.Spatial;
+import com.jme3.shader.Shader;
 import com.jme3.shader.VarType;
 import com.jme3.shadow.ShadowUtil;
 import com.jme3.texture.FrameBuffer;
@@ -42,7 +44,9 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
 import java.util.EnumSet;
+import java.util.IdentityHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.logging.Logger;
 
 /**
@@ -75,6 +79,7 @@ public final class VolumeCapture {
 
     private static final Logger LOG = Logger.getLogger(VolumeCapture.class.getName());
     private static final String TECHNIQUE = "SceneBuffers";
+    private static final String ENGINE_VERTEX = "Common/MatDefs/Duke/SceneBuffers.vert";
     private static final int MOST_LIGHTS = 16;
     private static final int SUN_MAP = 1024;
     /** The sun's map is drawn again once the sun has turned this far, in cosine: half a degree. */
@@ -101,6 +106,7 @@ public final class VolumeCapture {
     private final Picture shadeQuad = new Picture("volume shade");
     private final Picture projectQuad = new Picture("volume project");
     private final RenderState solid = new RenderState();
+    private final Map<MaterialDef, Boolean> asItself = new IdentityHashMap<>();
     private final RenderState sunDrawing = new RenderState();
     private final Camera face;
     private final Camera sunCamera = new Camera(SUN_MAP, SUN_MAP);
@@ -343,10 +349,12 @@ public final class VolumeCapture {
                     if (face.contains(geometry.getWorldBound()) == Camera.FrustumIntersect.Outside) {
                         continue;
                     }
-                    if (geometry.getMaterial().getMaterialDef().getTechniqueDefs(TECHNIQUE) == null) {
-                        plain.setBoolean("UseInstancing", Boolean.TRUE.equals(geometry.getMaterial().getParamValue("UseInstancing")));
+                    var material = geometry.getMaterial();
+                    if (drawnAsItself(material.getMaterialDef())) {
+                        renderManager.renderGeometry(geometry);
+                    } else {
+                        drawPlain(geometry, material);
                     }
-                    renderManager.renderGeometry(geometry);
                     draws++;
                 }
             }
@@ -370,6 +378,38 @@ public final class VolumeCapture {
             tile(texel[0], texel[1], 4, 1);
             renderManager.renderGeometry(projectQuad);
         }
+    }
+
+    /**
+     * Whether a material is drawn into the capture by its own {@code SceneBuffers} technique: only where that technique
+     * keeps the engine's vertex shader. A game's own (wind that sways a plant by the clock, sinking by the eye's distance)
+     * drawn here from the probes left the picture's trees flickering long after (the forest held still, 0.26 to 0.66 a
+     * pixel a frame), through state of the game's material this does not see; such a material is drawn plain, by its colour.
+     */
+    private boolean drawnAsItself(MaterialDef def) {
+        return asItself.computeIfAbsent(def, d -> {
+            var techniques = d.getTechniqueDefs(TECHNIQUE);
+            return techniques != null && techniques.stream().allMatch(t ->
+                    ENGINE_VERTEX.equals(t.getShaderProgramNames().get(Shader.ShaderType.Vertex)));
+        });
+    }
+
+    /** {@code geometry} drawn by the plain material, with its material's colour, metal and vertex colours where it has them. */
+    private void drawPlain(Geometry geometry, Material material) {
+        plain.setBoolean("UseInstancing", Boolean.TRUE.equals(material.getParamValue("UseInstancing")));
+        if (material.getParamValue("BaseColor") instanceof ColorRGBA colour) {
+            plain.setColor("BaseColor", colour);
+            plain.setFloat("Metallic", material.getParamValue("Metallic") instanceof Float metal ? metal.floatValue() : 0f);
+            plain.setBoolean("UseVertexColor", Boolean.TRUE.equals(material.getParamValue("UseVertexColor")));
+        } else {
+            plain.clearParam("BaseColor");
+            plain.clearParam("UseVertexColor");
+        }
+        var technique = renderManager.getForcedTechnique();
+        // No technique forced: the forced material, plain, draws it.
+        renderManager.setForcedTechnique(null);
+        renderManager.renderGeometry(geometry);
+        renderManager.setForcedTechnique(technique);
     }
 
     private void tile(int x, int y, int width, int height) {
