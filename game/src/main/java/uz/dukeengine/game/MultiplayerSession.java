@@ -128,10 +128,10 @@ public final class MultiplayerSession implements AutoCloseable {
         var relay = HostTransport.takingResends(wire());
         later.add(relay);
         var reached = new TreeSet<Integer>();
-        long until = System.currentTimeMillis() + REJOIN_MILLIS;
-        while (reached.size() < stillIn.size() - 1 && System.currentTimeMillis() < until) {
+        long until = millisNow() + REJOIN_MILLIS;
+        while (reached.size() < stillIn.size() - 1 && millisNow() < until) {
             try {
-                listening.setSoTimeout((int) Math.max(1, until - System.currentTimeMillis()));
+                listening.setSoTimeout((int) Math.max(1, until - millisNow()));
                 var socket = listening.accept();
                 socket.setSoTimeout(REJOIN_MILLIS);
                 var hello = readLine(socket);
@@ -154,8 +154,8 @@ public final class MultiplayerSession implements AutoCloseable {
 
     /** A connection to where a player listens, tried for a while; null where nobody answers. */
     private static Socket connect(InetSocketAddress address) {
-        long until = System.currentTimeMillis() + REJOIN_MILLIS;
-        while (System.currentTimeMillis() < until) {
+        long until = millisNow() + REJOIN_MILLIS;
+        while (millisNow() < until) {
             var socket = new Socket();
             try {
                 socket.connect(address, 1000);
@@ -561,6 +561,11 @@ public final class MultiplayerSession implements AutoCloseable {
      */
     boolean beforeStep(uz.dukeengine.core.GameLogic logic) {
         return gate.beforeStep(logic);
+    }
+
+    /** Milliseconds from a clock that only goes forward, for how long to look for the others. */
+    private static long millisNow() {
+        return System.nanoTime() / 1_000_000L;
     }
 
     /** A limit as a socket's timeout: none for zero. */

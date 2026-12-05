@@ -82,11 +82,16 @@ public final class LockstepGate {
     private final java.util.TreeMap<Integer, List<Integer>> leaving = new java.util.TreeMap<>();
     /** The frame about to run. */
     private int nextFrame;
-    /** When each player was last heard from, on this machine's clock: what a waiting screen shows, never the game. */
+    /**
+     * This machine's milliseconds, from a clock that only goes forward: a wall clock set back or on would take out
+     * everyone at once, or nobody for an hour. What a waiting screen shows, and who is silent — never the game.
+     */
+    private final java.util.function.LongSupplier clock;
+    /** When each player was last heard from, on {@link #clock}. */
     private final Map<Integer, Long> lastHeard = new HashMap<>();
-    private final long startedAt = System.currentTimeMillis();
+    private final long startedAt;
     /** When a packet last came from anyone else: for a guest, whether its relay is still there. */
-    private long othersHeardAt = startedAt;
+    private long othersHeardAt;
     /** How long a player may say nothing while a frame waits on him before the relay takes him out; 0 for ever. */
     private long silenceLimitMillis;
     /** Those the relay has declared gone, each once. */
@@ -156,6 +161,11 @@ public final class LockstepGate {
      */
     public LockstepGate(LockstepScheduler scheduler, Transport transport,
             int localPlayer, int frameDelay, boolean host, RelayFallback fallback) {
+        this(scheduler, transport, localPlayer, frameDelay, host, fallback, () -> System.nanoTime() / 1_000_000L);
+    }
+
+    LockstepGate(LockstepScheduler scheduler, Transport transport, int localPlayer, int frameDelay, boolean host,
+            RelayFallback fallback, java.util.function.LongSupplier clock) {
         if (frameDelay < 1) {
             throw new IllegalArgumentException("frameDelay must be >= 1");
         }
@@ -165,6 +175,9 @@ public final class LockstepGate {
         this.frameDelay = frameDelay;
         this.host = host;
         this.fallback = fallback;
+        this.clock = clock;
+        this.startedAt = clock.getAsLong();
+        this.othersHeardAt = startedAt;
         this.nextSubmitFrame = frameDelay;
 
         transport.subscribe(this::receive);
@@ -374,7 +387,7 @@ public final class LockstepGate {
     private void moveTo(RelayFallback.Relay relay) {
         transport = relay.transport();
         host = relay.relaying();
-        othersHeardAt = System.currentTimeMillis();
+        othersHeardAt = clock.getAsLong();
         transport.subscribe(this::receive);
         transport.onLinkLost(lostLinks::add);
         if (host) {
@@ -407,7 +420,7 @@ public final class LockstepGate {
 
     /** Those still in whose packet for {@code frame} has not come, and how long since each was heard from. */
     private List<Waiting> awaited(int frame) {
-        long now = System.currentTimeMillis();
+        long now = clock.getAsLong();
         var awaited = new ArrayList<Waiting>();
         for (var player : new java.util.TreeSet<>(scheduler.getPlayers())) {
             if (scheduler.isExpectedAt(frame, player) && !scheduler.hasSubmitted(frame, player)) {
@@ -439,10 +452,10 @@ public final class LockstepGate {
      */
     private void letGoOfASilentRelay(int frame) {
         if (silenceLimitMillis <= 0 || scheduler.isFrameReady(frame)
-                || System.currentTimeMillis() - othersHeardAt <= 2 * silenceLimitMillis) {
+                || clock.getAsLong() - othersHeardAt <= 2 * silenceLimitMillis) {
             return;
         }
-        LOG.warning(() -> "the relay has said nothing for " + (System.currentTimeMillis() - othersHeardAt) + " ms");
+        LOG.warning(() -> "the relay has said nothing for " + (clock.getAsLong() - othersHeardAt) + " ms");
         transport.drop(-1); // a guest's one link, its relay's: named by the transport as it reports it lost
     }
 
@@ -495,9 +508,9 @@ public final class LockstepGate {
                             + ", frame " + packet.frame() + " with " + nextFrame + " next");
                     return;
                 }
-                lastHeard.put(packet.playerIndex(), System.currentTimeMillis());
+                lastHeard.put(packet.playerIndex(), clock.getAsLong());
                 if (packet.playerIndex() != localPlayer) {
-                    othersHeardAt = System.currentTimeMillis();
+                    othersHeardAt = clock.getAsLong();
                 }
                 highestHeld.merge(packet.playerIndex(), packet.frame(), Math::max);
                 if (packet.frame() < nextFrame) {

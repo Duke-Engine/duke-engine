@@ -479,4 +479,42 @@ class LockstepGateTest {
         assertTrue(left.getFirst().fromFrame() < peers.getFirst().logic.getFrame() + 20, "left from " + left);
         assertTrue(sent.size() < 30, "silence filled frame by frame: " + sent.size());
     }
+
+    /**
+     * Who is silent is measured on a clock that only goes forward — given here — and not on the wall clock, which a
+     * machine may set back or on in the middle of a game.
+     */
+    @Test
+    void silenceIsMeasuredOnTheGatesOwnClock() {
+        var board = new Switchboard();
+        long[] now = {1_000L};
+        var scheduler = new LockstepScheduler(List.of(1, 2));
+        scheduler.init();
+        var host = new LockstepGate(scheduler, board.portFor(1), 1, 3, true, null, () -> now[0]);
+        host.setSilenceLimit(1_000L);
+        var left = new ArrayList<Integer>();
+        host.onPlayerLeft(left::add);
+        var logic = new PeerLogic();
+        logic.init();
+
+        for (int turn = 0; turn < 20; turn++) { // player 2 never says anything
+            if (host.beforeStep(logic)) {
+                logic.update();
+            }
+        }
+        assertEquals(0, logic.getFrame(), "waits for player 2");
+        assertEquals(List.of(new LockstepGate.Waiting(2, 0L)), host.waitingFor());
+
+        now[0] += 900;
+        host.beforeStep(logic);
+        assertEquals(900L, host.waitingFor().getFirst().silentMillis());
+        now[0] += 200;
+        for (int turn = 0; turn < 20; turn++) {
+            if (host.beforeStep(logic)) {
+                logic.update();
+            }
+        }
+        assertEquals(List.of(2), left, "taken out past the limit");
+        assertTrue(logic.getFrame() > 3, "and the host runs on");
+    }
 }

@@ -95,7 +95,7 @@ public final class MultiplayerRelay implements AutoCloseable {
                 seated.send("DUKE-PEERS"); // nobody listens anywhere: the relay is the only way to the game
                 seated.send("DUKE-START");
             }
-            long now = System.currentTimeMillis();
+            long now = millisNow();
             waiting.forEach((one, way) -> {
                 lastHeard.put(one, now);
                 transport.addGuest(one, way);
@@ -154,7 +154,7 @@ public final class MultiplayerRelay implements AutoCloseable {
             return;
         }
         transport.pump();
-        long now = System.currentTimeMillis();
+        long now = millisNow();
         if (silenceLimitMillis > 0) {
             for (int seat = 1; seat <= playerCount; seat++) {
                 if (!gone.contains(seat) && now - lastHeard.getOrDefault(seat, now) > silenceLimitMillis) {
@@ -208,7 +208,7 @@ public final class MultiplayerRelay implements AutoCloseable {
         switch (message) {
             case CommandPacket packet -> {
                 highestHeld.merge(packet.playerIndex(), packet.frame(), Math::max);
-                lastHeard.put(packet.playerIndex(), System.currentTimeMillis());
+                lastHeard.put(packet.playerIndex(), millisNow());
             }
             case FrameChecksum reported -> compare(reported);
             default -> {
@@ -237,6 +237,11 @@ public final class MultiplayerRelay implements AutoCloseable {
                 return;
             }
         }
+    }
+
+    /** Milliseconds from a clock that only goes forward: a wall clock set back or on would take out every seat. */
+    private static long millisNow() {
+        return System.nanoTime() / 1_000_000L;
     }
 
     @Override

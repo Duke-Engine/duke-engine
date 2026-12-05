@@ -38,6 +38,10 @@ has sent nothing for twice it while a frame waits — hung, asleep, off its netw
 link had closed: the game is found again through the next in the seats, or ends, rather than waiting for ever. Nothing
 to change; a game that wants it sets the limit on its guests too.
 
+Who has gone silent, and how long to look for a relay found again, are measured on a clock that only goes forward
+(`System.nanoTime`), not the wall clock: a machine's clock set back or on in the middle of a game no longer takes out
+every player at once, or nobody for an hour. Nothing to change.
+
 ## 0.10.1
 
 A thread that ever loaded through an asset manager no longer keeps it alive: the per-thread loaders and locators are
