@@ -53,6 +53,8 @@ subprojects {
 
     tasks.withType<Test>().configureEach {
         useJUnitPlatform()
+        // A test's settings, preferences and saves are kept in its build folder, never beside the player running it.
+        systemProperty("user.home", temporaryDir.resolve("home").absolutePath)
     }
 
     // A module with maps ships `maps/maps.list`, one line a file under `maps/` (`crypt/crypt.map`): a platform that packs

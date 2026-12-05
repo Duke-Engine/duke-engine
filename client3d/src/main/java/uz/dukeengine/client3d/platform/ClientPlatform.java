@@ -40,6 +40,14 @@ public interface ClientPlatform {
     /** Where the player's settings are kept between runs. */
     SettingsStore settings();
 
+    /**
+     * Where the player's settings of the game named {@code game} are kept, apart from another game's on a machine that
+     * keeps several (a desktop); null for one that gave no name. As {@link #settings()} elsewhere.
+     */
+    default SettingsStore settings(String game) {
+        return settings();
+    }
+
     /** Asks the player for a line of text. */
     TextPrompt prompt();
 

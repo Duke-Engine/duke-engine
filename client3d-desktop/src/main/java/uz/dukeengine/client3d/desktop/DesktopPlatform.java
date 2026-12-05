@@ -15,7 +15,7 @@ import uz.dukeengine.client3d.platform.Window;
 /** The desktop's platform: AWT's fonts and pictures, Swing's prompt, GLFW's window. Filled in a seam at a time. */
 public final class DesktopPlatform implements ClientPlatform {
 
-    private SettingsStore settings;
+    private final java.util.Map<String, SettingsStore> settings = new java.util.concurrent.ConcurrentHashMap<>();
 
     @Override
     public GlyphRasterizer glyphs() {
@@ -29,10 +29,13 @@ public final class DesktopPlatform implements ClientPlatform {
 
     @Override
     public SettingsStore settings() {
-        if (settings == null) {
-            settings = new FileSettingsStore(); // takes over the registry on first use, not when the platform is found
-        }
-        return settings;
+        return settings(null);
+    }
+
+    /** Each game's own file, made on first use — when it takes over the registry — and kept. */
+    @Override
+    public SettingsStore settings(String game) {
+        return settings.computeIfAbsent(game == null ? "" : game, _ -> new FileSettingsStore(game));
     }
 
     @Override

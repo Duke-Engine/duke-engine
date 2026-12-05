@@ -260,6 +260,15 @@ public final class Shell {
         return List.copyOf(settingsRows);
     }
 
+    /**
+     * Name the game whose settings are read and kept — on a desktop, the folder they live in, {@code
+     * ~/.duke-engine/<name>/}. {@code Duke3D.of} names it by the game's title; a game whose title can change (a
+     * language's), or that reads a {@link #setting} before it has a window, names it first, in {@code main}.
+     */
+    public static void settingsOf(String game) {
+        GameSettings.name(game);
+    }
+
     /** What the player chose for the game's {@code key} last time it was kept, or {@code fallback}: read at launch. */
     public static int setting(String key, int fallback) {
         return new GameSettings().number(key, fallback);

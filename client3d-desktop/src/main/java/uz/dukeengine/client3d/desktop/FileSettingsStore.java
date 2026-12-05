@@ -15,8 +15,8 @@ import uz.dukeengine.client3d.platform.SettingsStore;
 /**
  * The settings as a file a player can see, copy between machines and delete when something has gone wrong with it. It
  * lives beside the user rather than beside the game, because a game that writes into its own folder cannot be
- * installed where it belongs — in a folder of its own there, {@code ~/.duke-engine/<main class>/}, so two games on
- * this engine do not share one file and each other's keys.
+ * installed where it belongs — in a folder of its own there, {@code ~/.duke-engine/<the game's name>/}, so two games
+ * on this engine do not share one file and each other's keys.
  */
 public final class FileSettingsStore implements SettingsStore {
 
@@ -31,16 +31,33 @@ public final class FileSettingsStore implements SettingsStore {
 
     private final Path file;
 
-    /**
-     * The player's own file for the game running, taking over what an older version left: the file every game shared,
-     * or before it the registry.
-     */
+    /** The player's own file for the game running, known by how it was started: see {@link #FileSettingsStore(String)}. */
     public FileSettingsStore() {
-        this(Path.of(System.getProperty("user.home")), runningGame());
+        this((String) null);
+    }
+
+    /**
+     * The player's own file for {@code game} — its name made a folder's, or for null the main class it was started
+     * by — taking over what an older version left: the file every game shared, or before it the registry.
+     */
+    public FileSettingsStore(String game) {
+        this(Path.of(System.getProperty("user.home")), folderOf(game));
         inheritFrom(Preferences.userRoot().node("duke-engine/game"), OLDER_KEYS);
     }
 
-    /** The file of {@code game} under {@code home}, begun from the shared one; the shared one itself for no game. */
+    /** The file of {@code game} under {@code home}, as {@link #FileSettingsStore(String)} names it. */
+    static FileSettingsStore of(Path home, String game) {
+        return new FileSettingsStore(home, folderOf(game));
+    }
+
+    /** A game's name as a folder's: lower case, a run of anything else a dash; null where it leaves nothing. */
+    static String folderOf(String game) {
+        var name = game == null ? "" : game.toLowerCase(java.util.Locale.ROOT).replaceAll("[^a-z0-9._-]+", "-")
+                .replaceAll("^[-.]+|[-.]+$", "");
+        return name.isEmpty() ? runningGame() : name;
+    }
+
+    /** The file in folder {@code game} under {@code home}, begun from the shared one; the shared one itself for none. */
     FileSettingsStore(Path home, String game) {
         this(game == null ? sharedIn(home) : home.resolve(".duke-engine").resolve(game).resolve("settings.properties"));
         if (game != null && !Files.exists(file) && Files.exists(sharedIn(home))) {
@@ -57,8 +74,8 @@ public final class FileSettingsStore implements SettingsStore {
     }
 
     /**
-     * The game running, by its main class — the name a run from the IDE, from Gradle and from its jar share — or null
-     * where the JVM does not say. shortcut: read from {@code sun.java.command}, HotSpot's; another JVM shares the file.
+     * The game running, by its main class, for one that gives no name — or null where the JVM does not say. shortcut:
+     * read from {@code sun.java.command}, which an IDE's or a tool's launcher may name instead; a game names itself.
      */
     static String runningGame() {
         var command = System.getProperty("sun.java.command", "").strip();

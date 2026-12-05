@@ -54,10 +54,13 @@ lines are shorter — a file sent aside in 48 KB pieces is.
 
 `GameEngine.setQuitting` from another thread is always seen by the loop (the flag is volatile). Nothing to change.
 
-On a desktop each game keeps its settings in a file of its own, `~/.duke-engine/<its main class>/settings.properties`,
-rather than every game on the engine sharing `~/.duke-engine/settings.properties` and each other's keys; a game's file is
-begun once from the shared one, so nobody loses what he set. The file is written whole or not at all (a temporary file
-moved over it), so a game killed mid-write no longer leaves a half file read as defaults. Nothing to change.
+On a desktop each game keeps its settings in a file of its own, `~/.duke-engine/<its name>/settings.properties` —
+`Duke3D.of` names it by the game's title (`duke-romchi`, `duke-skirmish`) — rather than every game on the engine sharing
+`~/.duke-engine/settings.properties` and each other's keys; a game's file is begun once from the shared one, so nobody
+loses what he set. The file is written whole or not at all (a temporary file moved over it), so a game killed mid-write
+no longer leaves a half file read as defaults. A game that reads a setting before it has a window (`Shell.setting` in
+`main`), or whose title can change, names itself first with `Shell.settingsOf("its-name")`; one that does not is known
+by its main class. Tests keep their settings in their build folder.
 
 `FirstPersonCamera` stops when the player is not playing (a menu open, the window left): its `velocity()` reads zero
 there, and a walk does not carry on for a moment once he is back. Nothing to change.

@@ -33,7 +33,33 @@ final class GameSettings {
     private final Map<String, String> draft = new LinkedHashMap<>();
 
     GameSettings() {
-        this(ClientPlatform.get().settings());
+        this(ClientPlatform.get().settings(fixedName()));
+    }
+
+    /** The game whose settings these are, null for none named; fixed by the first read, so one process keeps one file. */
+    private static String game;
+    private static boolean fixed;
+
+    /** Named by the game itself — {@link Shell#settingsOf}: a name given after the first read is too late, and said so. */
+    static synchronized void name(String name) {
+        if (fixed && !java.util.Objects.equals(game, name)) {
+            LOG.warning(() -> "the settings were read as " + game + "'s already: name the game before the first setting"
+                    + " is read (Shell.settingsOf)");
+            return;
+        }
+        game = name;
+    }
+
+    /** Named by its window, by its title — {@code Duke3D.of} — unless it has been named, or read, already. */
+    static synchronized void nameIfUnnamed(String name) {
+        if (!fixed && game == null) {
+            game = name;
+        }
+    }
+
+    private static synchronized String fixedName() {
+        fixed = true;
+        return game;
     }
 
     GameSettings(SettingsStore store) {

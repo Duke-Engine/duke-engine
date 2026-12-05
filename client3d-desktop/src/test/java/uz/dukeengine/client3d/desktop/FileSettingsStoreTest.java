@@ -95,10 +95,26 @@ class FileSettingsStoreTest {
         }
     }
 
+    /**
+     * The folder is the game's own name, the one it gives itself, made a folder's: the same however the game is
+     * started. Only a game that gives none is known by how it was started.
+     */
     @Test
-    void theGameRunningIsNamedByItsMainClass() {
-        var name = FileSettingsStore.runningGame();
-        org.junit.jupiter.api.Assertions.assertNotNull(name, "this JVM says what it runs");
-        org.junit.jupiter.api.Assertions.assertTrue(name.matches("[\\w.$-]+"), name);
+    void aGameIsKeptUnderTheNameItGivesItself() {
+        assertEquals(folder.resolve(".duke-engine/duke-romchi/settings.properties"),
+                FileSettingsStore.of(folder, "duke-romchi").file());
+        assertEquals(folder.resolve(".duke-engine/duke-skirmish/settings.properties"),
+                FileSettingsStore.of(folder, "Duke Skirmish").file());
+        assertEquals(folder.resolve(".duke-engine/o-zbek-o-yini/settings.properties"),
+                FileSettingsStore.of(folder, "../O'zbek o'yini").file(), "nothing out of its folder");
+        var unnamed = FileSettingsStore.of(folder, null).file();
+        assertEquals(folder.resolve(".duke-engine"), unnamed.getParent().getParent(), "by how it was started");
+    }
+
+    /** No test writes beside the player who runs it. */
+    @Test
+    void testsKeepTheirSettingsOutOfTheRealHome() {
+        org.junit.jupiter.api.Assertions.assertTrue(System.getProperty("user.home").contains("build"),
+                System.getProperty("user.home"));
     }
 }

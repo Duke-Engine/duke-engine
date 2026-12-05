@@ -56,6 +56,7 @@ public final class Duke3D {
 
     /** The client for this game, drawn as {@code visuals} says, to be launched and then talked to. */
     public static Duke3D of(DukeGame game, Visuals visuals) {
+        GameSettings.nameIfUnnamed(game.getTitle());
         return new Duke3D(game, visuals);
     }
 
