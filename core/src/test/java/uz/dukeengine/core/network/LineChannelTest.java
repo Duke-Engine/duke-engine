@@ -98,4 +98,33 @@ class LineChannelTest {
         assertTrue(lost.isEmpty());
         link.close();
     }
+
+    /** A line that never ends — a stranger's, or a broken peer's — is the end of the channel, not of this machine's memory. */
+    @Test
+    void aSocketsLineLongerThanTheMostEndsTheChannel() throws Exception {
+        try (var server = new java.net.ServerSocket(0, 1, java.net.InetAddress.getLoopbackAddress());
+                var writer = new java.net.Socket(server.getInetAddress(), server.getLocalPort());
+                var accepted = server.accept()) {
+            var channel = LineChannel.over(accepted);
+            var sending = new Thread(() -> {
+                try {
+                    var out = writer.getOutputStream();
+                    out.write("short\r\n".getBytes(java.nio.charset.StandardCharsets.UTF_8));
+                    var block = new byte[64 * 1024];
+                    java.util.Arrays.fill(block, (byte) 'a');
+                    for (int i = 0; i < 2 * LineChannel.MAX_LINE / block.length; i++) {
+                        out.write(block);
+                    }
+                    out.write('\n');
+                } catch (java.io.IOException closed) {
+                    // the reader has hung up: the point
+                }
+            });
+            sending.start();
+            assertEquals("short", channel.receive());
+            assertNull(channel.receive(), "the line over the most");
+            sending.join(10_000);
+            assertTrue(accepted.isClosed());
+        }
+    }
 }

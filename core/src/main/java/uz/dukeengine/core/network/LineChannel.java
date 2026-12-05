@@ -11,6 +11,12 @@ import java.net.Socket;
  */
 public interface LineChannel extends AutoCloseable {
 
+    /**
+     * The longest line, in chars, a channel of the engine's reads: a longer one ends it, so a peer cannot fill this
+     * machine's memory with one line that never ends. A file sent aside goes in lines shorter than this.
+     */
+    int MAX_LINE = 1 << 20;
+
     /** Send one line, whole: false once the channel has closed, the line not sent. */
     boolean send(String line);
 

@@ -78,12 +78,16 @@ public final class NetFraming {
     }
 
     /**
-     * The text, if it is one line: a break read as the end of a line on the other side makes the rest a message
-     * nobody can read, and the link is ended over it, far from the cause.
+     * The text, if it is one line a channel reads: a break read as the end of a line on the other side makes the rest a
+     * message nobody can read, and a line too long is the end of the channel — the link ended far from the cause.
      */
     private static String oneLine(String text, String from) {
         if (text.indexOf('\n') >= 0 || text.indexOf('\r') >= 0) {
             throw new IllegalArgumentException(from + " gave a line break, which would end the link: " + text);
+        }
+        if (text.length() > LineChannel.MAX_LINE - 64) {
+            throw new IllegalArgumentException(from + " gave a line of " + text.length() + " chars, over the most a"
+                    + " channel reads (LineChannel.MAX_LINE)");
         }
         return text;
     }

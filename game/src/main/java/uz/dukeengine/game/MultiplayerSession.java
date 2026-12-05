@@ -591,6 +591,10 @@ public final class MultiplayerSession implements AutoCloseable {
         var in = socket.getInputStream();
         var line = new StringBuilder();
         for (int b = in.read(); b != -1 && b != '\n'; b = in.read()) {
+            if (line.length() == uz.dukeengine.core.network.LineChannel.MAX_LINE) {
+                throw new IOException("a handshake line longer than " + line.length() + " from "
+                        + socket.getRemoteSocketAddress());
+            }
             if (b != '\r') {
                 line.append((char) b);
             }

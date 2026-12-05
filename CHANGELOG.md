@@ -47,6 +47,11 @@ sent, rather than ending the link on the other side without a word; a line a rea
 link, and an `onAside` listener that throws is logged and no longer ends it. A game whose codec could write a line break
 (free text in a command) escapes it.
 
+A socket's line, and a lobby's handshake line, is read no longer than `LineChannel.MAX_LINE` (1 Mi chars): a longer one
+ends the channel, so a peer or a stranger can no longer fill a machine's memory with a line that never ends; an aside or
+a codec line that long throws where it is sent. A '\r' alone no longer ends a line. Nothing to change while a game's
+lines are shorter — a file sent aside in 48 KB pieces is.
+
 ## 0.10.1
 
 A thread that ever loaded through an asset manager no longer keeps it alive: the per-thread loaders and locators are

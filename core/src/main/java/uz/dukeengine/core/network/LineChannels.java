@@ -15,6 +15,8 @@ import java.util.concurrent.atomic.AtomicBoolean;
 /** The channels of lines the engine makes itself: a pair in memory, and a socket's. */
 final class LineChannels {
 
+    private static final java.util.logging.Logger LOG = java.util.logging.Logger.getLogger(LineChannels.class.getName());
+
     private LineChannels() {
     }
 
@@ -104,10 +106,26 @@ final class LineChannels {
             }
         }
 
+        /** As {@code readLine}, a line ended by '\n' alone, and no longer than {@link LineChannel#MAX_LINE}. */
         @Override
         public String receive() {
             try {
-                return in.readLine();
+                var line = new StringBuilder();
+                for (int c = in.read(); c != '\n'; c = in.read()) {
+                    if (c == -1) {
+                        return line.isEmpty() ? null : line.toString();
+                    }
+                    if (line.length() == LineChannel.MAX_LINE) {
+                        LOG.warning(() -> "a line longer than " + LineChannel.MAX_LINE + " from "
+                                + socket.getRemoteSocketAddress() + "; the channel is closed");
+                        close();
+                        return null;
+                    }
+                    if (c != '\r') {
+                        line.append((char) c);
+                    }
+                }
+                return line.toString();
             } catch (IOException _) {
                 return null; // closed or errored: the end of the channel either way
             }
