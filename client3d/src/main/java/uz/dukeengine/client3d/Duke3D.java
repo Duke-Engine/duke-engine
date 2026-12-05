@@ -584,6 +584,16 @@ public final class Duke3D {
         later(client -> client.outdoorGi(on));
     }
 
+    /**
+     * The game put the eye somewhere else at once (a teleport, a door to another place, a cut scene's cut): the frame that
+     * shows it keeps none of the picture's history of the old view (TAA, ambient occlusion, screen-space bounce), so nothing
+     * of the old view smears into it; the irradiance volumes, the world's and not the view's, keep theirs. Called as the
+     * eye is moved, from the game's frame (the camera is placed at the next frame, as this is); nothing for an eye walked.
+     */
+    public void viewJumped() {
+        later(DukeRtsApp::viewJumped);
+    }
+
     /** Every {@link #roomProbe} baked again at the next frame: after the game switches its lamps on or off. From any thread. */
     public void relightRoomProbes() {
         later(DukeRtsApp::relightRoomProbes);

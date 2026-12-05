@@ -16,6 +16,7 @@ uniform sampler2D m_History;
 uniform sampler2D m_HistoryCount;
 uniform sampler2D m_Velocity;
 uniform int m_Frame;
+uniform float m_Fresh;
 
 varying vec2 texCoord;
 
@@ -66,7 +67,7 @@ void main() {
     vec4 history = texture2D(m_History, before);
     // Fresh targets hold whatever was in memory, NaN too, which fails every comparison: none of it is trusted.
     float held = texture2D(m_HistoryCount, before).r;
-    bool trusted = held >= 1.0 && all(greaterThan(before, vec2(0.0))) && all(lessThan(before, vec2(1.0))) && history.a > 0.0
+    bool trusted = m_Fresh < 0.5 && held >= 1.0 && all(greaterThan(before, vec2(0.0))) && all(lessThan(before, vec2(1.0))) && history.a > 0.0
             && abs(history.a - raw.a) < SAME_SURFACE * raw.a;
     // A surface new to the view starts from its 5x5's mean, many pixels' rays and not one's two: its own two alone are
     // noise the sum would keep for its fifty frames, and what came back into view crawled with it before it settled.

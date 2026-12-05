@@ -16,6 +16,14 @@ To change: a game that builds `PictureSettings` with `new` adds the new `irradia
 `screenSpaceGi`; a game on `FULL` that gives no volumes and wants the screen-space bounce asks
 `withIrradianceVolume(false)`. The rooms of `Duke3D.sunless` are kept sunless in the volumes' capture too.
 
+A game can say the view jumped: `Duke3D.viewJumped()`, called as it sets the eye down elsewhere at once (a teleport, a door
+to another place, a cut scene's cut), and `PictureChain.cut(viewPort)` under it. The frame that shows the new view keeps
+none of the picture's history of the old one: TAA's, GTAO's kept occlusion and SSGI's sum (which now drops its history on a
+TAA cut as GTAO's does), and the scene buffers' motion is worked out as if the camera had stood there. Without it, a
+surface of the new view whose depth happened to match the old view's took the old occlusion and held it: in a playtest
+tour that sets the eye down from place to place, a whole room stayed some 5% darker for seconds. The irradiance volumes,
+the world's light and not the view's, are kept. Nothing to change; nothing is spent on a frame without a jump.
+
 `PictureSettings.withAmbientOcclusion(boolean)`, beside the other switches: GTAO on or off without building the record
 with `new`. Nothing to change.
 

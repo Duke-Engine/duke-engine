@@ -181,6 +181,8 @@ public final class SsgiFilter extends Filter {
         material.setMatrix4("ProjectionInverse", inverse);
         int now = frame & 1;
         sums[now].getPassMaterial().setInt("Frame", frame);
+        // A jump of the camera, or another picture: the old view's bounce is not this one's, wherever depth happens to match.
+        sums[now].getPassMaterial().setFloat("Fresh", TaaFilter.cutting(processor) ? 1f : 0f);
         blurMaterial.setTexture("In", sums[now].getRenderedTexture());
         blurMaterial.setTexture("Count", counts[now]);
         drawing = List.of(trace, sums[now], blur);

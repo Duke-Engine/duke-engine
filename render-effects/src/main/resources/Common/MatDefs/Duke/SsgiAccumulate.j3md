@@ -3,6 +3,8 @@ MaterialDef SsgiAccumulate {
 
     MaterialParameters {
         Int Frame
+        // 1 on a frame with no history (TaaFilter.cutting): the sum starts again.
+        Float Fresh
         // This frame's rays (RGBA16F, half resolution, a the view depth of the pixel, 0 where there is no surface), what was summed last frame, and
         // SceneBuffers' motion, which says where the pixel was.
         Texture2D Raw

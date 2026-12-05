@@ -158,8 +158,14 @@ public final class TaaFilter extends Filter {
         // (the translucent queue after the chain lands on this picture, the shift removed).
         view.getCamera().setProjectionMatrix(null);
         buffers.jittered(0f, 0f);
-        material.setFloat("Fresh", cut ? 1f : 0f);
+        material.setFloat("Fresh", fresh() ? 1f : 0f);
+    }
+
+    /** Whether the frame drawn now has no history: true once after a {@link #cut}, the first frame or a resize. */
+    boolean fresh() {
+        boolean was = cut;
         cut = false;
+        return was;
     }
 
     @Override

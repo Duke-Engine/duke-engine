@@ -174,6 +174,11 @@ public final class SceneBuffers implements SceneProcessor {
         return texture;
     }
 
+    /** The camera jumped: the next frame's motion is worked out as if it had stood where it is now, not as a move. */
+    void cut() {
+        cameraSeen = false;
+    }
+
     @Override
     public void postQueue(RenderQueue queue) {
         var camera = view.getCamera();

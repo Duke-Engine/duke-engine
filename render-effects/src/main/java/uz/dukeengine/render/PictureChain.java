@@ -1,7 +1,9 @@
 package uz.dukeengine.render;
 
 import com.jme3.post.Filter;
+import com.jme3.post.FilterPostProcessor;
 import com.jme3.post.filters.FXAAFilter;
+import com.jme3.renderer.ViewPort;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -9,6 +11,25 @@ import java.util.List;
 public final class PictureChain {
 
     private PictureChain() {
+    }
+
+    /**
+     * The camera of {@code view} jumped (a teleport, a cut to another place): the next frame keeps nothing of what the
+     * frames before made of the old view, TAA's history, GTAO's and SSGI's, which follow its cut, and the scene buffers' motion;
+     * the irradiance volumes, which hold the world and not the view, are kept. Nothing is spent on a frame without one.
+     */
+    public static void cut(ViewPort view) {
+        for (var processor : view.getProcessors()) {
+            if (processor instanceof FilterPostProcessor chain) {
+                for (var it = chain.getFilterIterator(); it.hasNext();) {
+                    if (it.next() instanceof TaaFilter taa) {
+                        taa.cut();
+                    }
+                }
+            } else if (processor instanceof SceneBuffers buffers) {
+                buffers.cut();
+            }
+        }
     }
 
     public static List<Filter> filters(PictureSettings settings) {
