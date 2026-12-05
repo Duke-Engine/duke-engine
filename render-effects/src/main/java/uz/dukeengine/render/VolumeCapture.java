@@ -82,6 +82,10 @@ public final class VolumeCapture {
     private static final Logger LOG = Logger.getLogger(VolumeCapture.class.getName());
     private static final String TECHNIQUE = "SceneBuffers";
     private static final String ENGINE_VERTEX = "Common/MatDefs/Duke/SceneBuffers.vert";
+    private static final String ENGINE_FRAGMENT = "Common/MatDefs/Duke/SceneBuffers.frag";
+    /** What the plain material takes of a material it draws, besides the colour that marks it a surface. */
+    private static final List<String> SURFACE = List.of("BaseColorMap", "Metallic", "Emissive", "EmissiveMap", "EmissivePower",
+            "EmissiveIntensity", "AlphaDiscardThreshold", "UseVertexColor");
     private static final int MOST_LIGHTS = 16;
     private static final int SUN_MAP = 1024;
     /** The sun's map is drawn again once the sun has turned this far, in cosine: half a degree. */
@@ -384,34 +388,44 @@ public final class VolumeCapture {
 
     /**
      * Whether a material is drawn into the capture by its own {@code SceneBuffers} technique: only where that technique
-     * keeps the engine's vertex shader. A game's own (wind that sways a plant by the clock, sinking by the eye's distance)
-     * drawn here from the probes left the picture's trees flickering long after (the forest held still, 0.26 to 0.66 a
-     * pixel a frame), through state of the game's material this does not see; such a material is drawn plain, by its colour.
+     * keeps the engine's vertex shader and has a fragment shader of the game's own (a lit window's glow). A game's own vertex
+     * shader (wind that sways a plant by the clock) drawn here left the picture's trees flickering long after (the forest
+     * held still, 0.26 to 0.66 a pixel a frame); the engine's own pair drawn here did so too (the street wall's 8-frame
+     * cycle, 0.11 to 0.57 with the volume's light taken out), through state of the material or its shader this does not
+     * see. Such a material is drawn plain, by its colour, map and glow, which the plain material's shader reads alike.
      */
     private boolean drawnAsItself(MaterialDef def) {
         return asItself.computeIfAbsent(def, d -> {
             var techniques = d.getTechniqueDefs(TECHNIQUE);
             return techniques != null && techniques.stream().allMatch(t ->
-                    ENGINE_VERTEX.equals(t.getShaderProgramNames().get(Shader.ShaderType.Vertex)));
+                    ENGINE_VERTEX.equals(t.getShaderProgramNames().get(Shader.ShaderType.Vertex))
+                            && !ENGINE_FRAGMENT.equals(t.getShaderProgramNames().get(Shader.ShaderType.Fragment)));
         });
     }
 
-    /** {@code geometry} drawn by the plain material, with its material's colour, metal and vertex colours where it has them. */
+    /** {@code geometry} drawn by the plain material, with its material's surface where it has one. */
     private void drawPlain(Geometry geometry, Material material) {
         plain.setBoolean("UseInstancing", Boolean.TRUE.equals(material.getParamValue("UseInstancing")));
-        if (material.getParamValue("BaseColor") instanceof ColorRGBA colour) {
-            plain.setColor("BaseColor", colour);
-            plain.setFloat("Metallic", material.getParamValue("Metallic") instanceof Float metal ? metal.floatValue() : 0f);
-            plain.setBoolean("UseVertexColor", Boolean.TRUE.equals(material.getParamValue("UseVertexColor")));
-        } else {
-            plain.clearParam("BaseColor");
-            plain.clearParam("UseVertexColor");
+        boolean surface = material.getParamValue("BaseColor") instanceof ColorRGBA;
+        copy(material, "BaseColor", surface);
+        for (var name : SURFACE) {
+            copy(material, name, surface);
         }
         var technique = renderManager.getForcedTechnique();
         // No technique forced: the forced material, plain, draws it.
         renderManager.setForcedTechnique(null);
         renderManager.renderGeometry(geometry);
         renderManager.setForcedTechnique(technique);
+    }
+
+    /** {@code name} of {@code material} onto the plain material, or cleared there where the material has none or no surface. */
+    private void copy(Material material, String name, boolean surface) {
+        var param = surface ? material.getParam(name) : null;
+        if (param != null && param.getValue() != null) {
+            plain.setParam(name, param.getVarType(), param.getValue());
+        } else if (plain.getParam(name) != null) {
+            plain.clearParam(name);
+        }
     }
 
     private void tile(int x, int y, int width, int height) {
