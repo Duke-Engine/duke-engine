@@ -16,6 +16,9 @@ To change: a game that builds `PictureSettings` with `new` adds the new `irradia
 `screenSpaceGi`; a game on `FULL` that gives no volumes and wants the screen-space bounce asks
 `withIrradianceVolume(false)`. The rooms of `Duke3D.sunless` are kept sunless in the volumes' capture too.
 
+`PictureSettings.withAmbientOcclusion(boolean)`, beside the other switches: GTAO on or off without building the record
+with `new`. Nothing to change.
+
 A script can read its block's values and hear what happens to its unit. `ScriptModule.registerScript(factory,
 Guard.Data.class, Guard::new)` also takes a `Function<? super Data, ? extends UnitScript>`, so the script is built with
 the `Data` its block was read into (`Guard(Data data)`); the `Supplier` form stays, for a script whose `Data` holds

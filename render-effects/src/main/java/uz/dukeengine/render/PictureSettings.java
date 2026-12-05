@@ -73,6 +73,12 @@ public record PictureSettings(boolean ambientOcclusion, boolean bloom, AntiAlias
     public static final PictureSettings FULL = new PictureSettings(true, true, AntiAliasing.TAA, 0.7f, false, true, true, 4, 0.75f, false, 0f, 0.06f, true, true,
             Lens.OFF, null, 0f, true, true, true, false, true, true, true);
 
+    /** These settings with the creases darkened, or not. */
+    public PictureSettings withAmbientOcclusion(boolean on) {
+        return new PictureSettings(on, bloom, antiAliasing, exposure, atmosphere, softShadows, contactShadows, localShadows,
+                occlusionRadius, autoExposure, fogDensity, fogFalloff, shafts, reflections, lens, lut, vignette, clusteredLights, screenSpaceGi, irradianceVolume, water, autoInstancing, autoLod, occlusionCulling);
+    }
+
     /** These settings with the atmosphere on or off. */
     public PictureSettings withAtmosphere(boolean on) {
         return new PictureSettings(ambientOcclusion, bloom, antiAliasing, exposure, on, softShadows, contactShadows, localShadows,
