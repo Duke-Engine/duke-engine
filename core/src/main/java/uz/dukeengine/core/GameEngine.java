@@ -38,7 +38,7 @@ public abstract class GameEngine extends SubsystemInterface {
     private final SubsystemList subsystems = new SubsystemList();
 
     private int maxFps = GameConstants.DEFAULT_MAX_FPS;
-    private boolean quitting;
+    private volatile boolean quitting; // set from another thread (a window closing) while the loop reads it
     private boolean active = true;
 
     private long accumulatedNanos;

@@ -52,6 +52,8 @@ ends the channel, so a peer or a stranger can no longer fill a machine's memory 
 a codec line that long throws where it is sent. A '\r' alone no longer ends a line. Nothing to change while a game's
 lines are shorter — a file sent aside in 48 KB pieces is.
 
+`GameEngine.setQuitting` from another thread is always seen by the loop (the flag is volatile). Nothing to change.
+
 ## 0.10.1
 
 A thread that ever loaded through an asset manager no longer keeps it alive: the per-thread loaders and locators are

@@ -150,4 +150,10 @@ class GameEngineTest {
         assertTrue(busy < 0.25, "the wait parks, not spins: " + busy);
         assertTrue(Math.abs(mean - target) < 1e6, "45 frames a second still: " + mean);
     }
+
+    /** Asked to quit from another thread — a window closing — the loop must see it: the JIT may not keep it in a register. */
+    @Test
+    void quittingIsSeenAcrossThreads() throws NoSuchFieldException {
+        assertTrue(java.lang.reflect.Modifier.isVolatile(GameEngine.class.getDeclaredField("quitting").getModifiers()));
+    }
 }
