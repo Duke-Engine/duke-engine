@@ -45,7 +45,9 @@ public record VolumeGrid(Vector3f origin, float spacing, int[] counts, int[] fir
                 (int) FastMath.floor(eye.x / spacing) - nx / 2,
                 (int) FastMath.floor(eye.y / spacing) - ny / 2,
                 (int) FastMath.floor(eye.z / spacing) - nz / 2};
-        return new VolumeGrid(new Vector3f(first[0] * spacing, first[1] * spacing, first[2] * spacing), spacing,
+        // Half a cell up: a probe on a whole cell would stand in the ground (y 0) and see the road edge-on, its light a
+        // strong, noisy slope that the road's normals shimmered in under TAA.
+        return new VolumeGrid(new Vector3f(first[0] * spacing, (first[1] + 0.5f) * spacing, first[2] * spacing), spacing,
                 new int[] {nx, ny, nz}, first);
     }
 
