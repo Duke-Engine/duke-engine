@@ -1,6 +1,27 @@
 #import "Common/ShaderLib/GLSLCompat.glsllib"
 #import "Common/ShaderLib/MultiSample.glsllib"
 #import "Common/ShaderLib/LightProbes.glsllib"
+#ifdef VOLUME
+    // The irradiance volumes PBRLighting read this view with, under this material's names (VolumeLighting.bindTo): their
+    // share of a rough surface's specular is in the picture as well as the probes', and is taken back where the screen's
+    // reflection is good. Without them nothing here changes.
+    #define GI_VOLUME
+    #define g_VolumeCount m_VolumeCount
+    #define g_VolumeAtlas0 m_VolumeAtlas0
+    #define g_VolumeAtlas1 m_VolumeAtlas1
+    #define g_VolumeAtlas2 m_VolumeAtlas2
+    #define g_VolumeAtlas3 m_VolumeAtlas3
+    #define g_VolumeGrid m_VolumeGrid
+    #define g_VolumeCounts m_VolumeCounts
+    #define g_VolumeFirst m_VolumeFirst
+    #define g_VolumeFadeLow m_VolumeFadeLow
+    #define g_VolumeFadeHigh m_VolumeFadeHigh
+    #define g_VolumesLit m_VolumesLit
+    #define g_VolumeShow m_VolumeShow
+    #define g_VolumeDepth m_VolumeDepth
+    #define g_VolumeNearFar m_VolumeNearFar
+    #import "Common/MatDefs/Duke/IrradianceVolume.glsllib"
+#endif
 
 uniform COLORTEXTURE m_Texture;
 uniform sampler2D m_Depth;
@@ -141,13 +162,16 @@ vec3 probeSpecular(samplerCube map, mat4 data, vec3 worldPosition, vec3 worldNor
 }
 #endif
 
-// What PBRLighting has put in the picture from the probes: their lookups again, to take back as much as the screen gives.
+// What PBRLighting has put in the picture from the probes (and the volumes' share of a rough surface's specular): their
+// lookups again, to take back as much as the screen gives.
 vec3 probeTerm(vec3 position, vec3 normal, vec3 ray, float roughness, vec3 spec) {
     vec3 probe = vec3(0.0);
-    #if NB_PROBES >= 1
+    #if NB_PROBES >= 1 || defined(VOLUME)
         vec3 worldNormal = mat3(m_ViewInverse) * normal;
         vec3 worldRay = mat3(m_ViewInverse) * ray;
         vec3 worldPosition = (m_ViewInverse * vec4(position, 1.0)).xyz;
+    #endif
+    #if NB_PROBES >= 1
         float depth1;
         float depth2 = 0.0;
         vec3 probe1 = probeSpecular(m_ProbeMap, m_ProbeData, worldPosition, worldNormal, worldRay, roughness, spec, depth1);
@@ -162,6 +186,18 @@ vec3 probeTerm(vec3 position, vec3 normal, vec3 ray, float roughness, vec3 spec)
         #endif
         vec3 shares = probeWeights(depth1, depth2, NB_PROBES);
         probe = probe1 * shares.x + probe2 * shares.y + probe3 * shares.z;
+    #endif
+    #ifdef VOLUME
+        // As PBRLighting: the ray's dominant direction, the volumes' light round it over pi for the probes' share of it.
+        // shortcut: the shading normal stands for the geometry's, which these buffers do not hold; a normal map's detail
+        // picks slightly other probes here than there.
+        float alpha = roughness * roughness;
+        float smoothness = 1.0 - alpha;
+        vec3 dominant = normalize(mix(worldNormal, worldRay, smoothness * (sqrt(smoothness) + alpha)));
+        vec3 toward;
+        vec4 held = volumesIrradiance2(worldPosition, worldNormal, worldNormal, dominant, toward);
+        float reflects = volumeReflects(roughness);
+        probe = probe * (1.0 - reflects * held.a) + toward / VOLUME_A0 * spec * reflects;
     #endif
     return probe;
 }

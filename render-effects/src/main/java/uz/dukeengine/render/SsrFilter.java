@@ -45,6 +45,7 @@ public final class SsrFilter extends Filter {
     private boolean onlyReflection;
     private boolean probeLeft;
     private ViewPort view;
+    private RenderManager renderManager;
 
     public SsrFilter() {
         super("SSR");
@@ -65,6 +66,7 @@ public final class SsrFilter extends Filter {
     @Override
     protected void initFilter(AssetManager manager, RenderManager renderManager, ViewPort vp, int w, int h) {
         view = vp;
+        this.renderManager = renderManager;
         material = new Material(manager, "Common/MatDefs/Duke/Ssr.j3md");
         if (!renderManager.getRenderer().getCaps().contains(Caps.GLSL150)) {
             LOG.warning("this GPU cannot draw reflections (GLSL 1.50): the picture goes without them");
@@ -97,6 +99,7 @@ public final class SsrFilter extends Filter {
         material.setVector2("ProjectionZ", depthToView.set(projection.m22, projection.m23));
         material.setFloat("Near", camera.getFrustumNear());
         material.setInt("Frame", TaaFilter.turn(processor));
+        VolumeLighting.bindTo(material, renderManager, camera);
         var probes = LocalProbes.seenFrom(view.getScenes(), camera);
         if (probes.isEmpty()) {
             material.clearParam("Probes");
