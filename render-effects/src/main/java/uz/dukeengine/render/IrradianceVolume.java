@@ -43,7 +43,8 @@ public final class IrradianceVolume {
         int nx = cells(max.x - min.x, spacing) + 3;
         int ny = cells(max.y - min.y, spacing) + 3;
         int nz = cells(max.z - min.z, spacing) + 3;
-        return new IrradianceVolume(VolumeGrid.fixed(origin, spacing, nx, ny, nz), FINE_FACE, false);
+        // Coarse faces: a room's thousands of probes fill twice as fast, each a third the cost, and 384 texels still hold L1.
+        return new IrradianceVolume(VolumeGrid.fixed(origin, spacing, nx, ny, nz), COARSE_FACE, false);
     }
 
     /** A clipmap's cascade of {@code counts} probes {@code spacing} apart round {@code eye}, following it. */
