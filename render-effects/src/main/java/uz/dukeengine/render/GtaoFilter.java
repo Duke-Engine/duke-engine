@@ -19,10 +19,10 @@ import java.util.logging.Logger;
  * from the horizons its surroundings leave in a few directions, over the {@link SceneBuffers}' depth and normals instead
  * of a normal pass of its own. A search that reaches past the screen's edge stops at it, and near the edge, where what
  * stands past it is unknown, the visibility the surface had while more of its surroundings were in view is kept from the
- * last frames (found again by {@link SceneBuffers#velocity}), fading to the new one the less of the search is left: a
- * crease does not brighten as the far wall that makes it turns out of the picture. A third pass takes the grain of each
- * 5x5 patch back together over what is one surface, and darkens the colour by that, lighter where the surface is, as the
- * light bounces about in a crease.
+ * last frames (found again by {@link SceneBuffers#velocity}), held while less and less of the search is left and fading to
+ * the new one after: a crease does not brighten as the far wall that makes it turns out of the picture. A third pass
+ * takes the grain of each 5x5 patch back together over what is one surface, and darkens the colour by that, lighter
+ * where the surface is, as the light bounces about in a crease.
  *
  * <p>Without scene buffers (a GPU that cannot draw them) the filter turns itself off.
  *
@@ -89,7 +89,7 @@ public final class GtaoFilter extends Filter {
             hold[i].setTexture("Raw", trace.getRenderedTexture());
             hold[i].setTexture("Velocity", buffers.get().velocity());
             held[i] = new Pass("GTAO held " + i);
-            held[i].init(renderManager.getRenderer(), w, h, Format.RG16F, Format.Depth, 1, hold[i]);
+            held[i].init(renderManager.getRenderer(), w, h, Format.RGBA16F, Format.Depth, 1, hold[i]);
             // Read between its pixels, along the motion, by the next frame; the apply pass reads its own pixels.
             held[i].getRenderedTexture().setMinFilter(Texture.MinFilter.BilinearNoMipMaps);
             held[i].getRenderedTexture().setMagFilter(Texture.MagFilter.Bilinear);

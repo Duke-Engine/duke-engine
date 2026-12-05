@@ -4,7 +4,8 @@ MaterialDef GtaoHold {
     MaterialParameters {
         Int BoundDrawBuffer
         // This frame's visibility (r), view depth (g, 0 where there is no surface) and how much of its search the screen held
-        // (b); what this pass made last frame; and SceneBuffers' motion, which says where the pixel was.
+        // (b); what this pass made last frame, with b the share of the visibility kept and a last frame's; and SceneBuffers'
+        // motion, which says where the pixel was.
         Texture2D Raw
         Texture2D History
         Texture2D Velocity

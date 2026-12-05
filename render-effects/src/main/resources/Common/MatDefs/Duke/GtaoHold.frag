@@ -13,6 +13,12 @@ varying vec2 texCoord;
 // by the fourth power of the share of the search the screen holds: a pixel half its radius from the edge takes 8% a frame.
 const float WHOLE = 1.0;
 const float NONE = 0.02;
+// By that share alone the kept visibility still gave way while the far wall was leaving the picture (a pixel near its
+// radius from the edge takes most of this frame's). So b also holds the share the kept visibility had, and a last frame's:
+// while a surface turns to the edge (this frame's share is less than last frame's), and after until the kept share has
+// come down to within this of this frame's, the kept visibility takes only NONE of this frame's. In 16 bits a 2% step
+// stops short of where it goes by up to 1.2%: closer than this is settled.
+const float SETTLED = 1.0 / 64.0;
 // How far apart in depth, as a share of it, the history and the pixel can be and be the same surface.
 const float SAME_SURFACE = 0.03;
 
@@ -24,7 +30,8 @@ void main() {
     // Fresh targets hold whatever was in memory, NaN too, which fails every comparison: none of it is trusted.
     bool trusted = m_Fresh < 0.5 && raw.g > 0.0 && history.g > 0.0 && history.r >= 0.0 && all(greaterThan(before, vec2(0.0))) && all(lessThan(before, vec2(1.0)))
             && abs(history.g - raw.g) < SAME_SURFACE * raw.g;
+    bool holding = trusted && raw.b < history.b && (raw.b < history.a || raw.b < history.b - SETTLED);
     float onScreen = raw.b;
-    float share = trusted ? mix(NONE, WHOLE, onScreen * onScreen * onScreen * onScreen) : 1.0;
-    gl_FragColor = vec4(mix(history.r, raw.r, share), raw.g, 1.0, 1.0);
+    float share = holding ? NONE : trusted ? mix(NONE, WHOLE, onScreen * onScreen * onScreen * onScreen) : 1.0;
+    gl_FragColor = vec4(mix(history.r, raw.r, share), raw.g, mix(history.b, raw.b, share), raw.b);
 }

@@ -40,7 +40,10 @@ edge rather than leaving out what lies past it, near the edge it keeps the visib
 over the scene buffers' motion) and fades to the new one the less of its search the screen holds, and its cap of 192
 pixels is in pixels at the middle of the picture, so a crease is searched as far in the world wherever it is on the
 screen (a room's corner turning out of view: its wall's light swung by 20 of 255, now 4). Those last frames are dropped
-on `TaaFilter.cut()`, as TAA's own are. Nothing to change.
+on `TaaFilter.cut()`, as TAA's own are. While a surface turns toward the edge, and after until its search's share has
+settled, the kept visibility is held whole, not only by how much of the search is left: with the irradiance volumes a
+room's corner by the window still paled as its far wall left the picture (its wall's light swung by 6 of 255, now 3).
+Nothing to change.
 
 The simulation's thread no longer spins a whole core between frames: `GameEngine` parks for all but the last
 millisecond of each wait (a capped loop's thread at 4% of a core, was 99%), at the same pace. Nothing to change.
