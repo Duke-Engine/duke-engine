@@ -207,4 +207,21 @@ class DukeGameTest {
         assertTrue(tank.getPosition().y() > 1f, "explicit move order should take over from attacking");
         assertFalse(game.getSnapshot().units().isEmpty());
     }
+
+    /** A frame that throws ends the simulation's thread, and the game says what ended it rather than standing still. */
+    @Test
+    void aSimulationThatThrowsSaysWhy() throws InterruptedException {
+        var game = DukeGame.create("test").loadUnits(uz.dukeengine.rts.RtsFlavour.STARTER_UNITS);
+        game.addPlayer("You", Colour.BLUE);
+        var running = game.startEngineOnly();
+        assertEquals(null, game.failure());
+        var broken = new IllegalStateException("a script's bug");
+        game.runBetweenFrames(() -> {
+            throw broken;
+        });
+        running.join(5000);
+
+        assertFalse(running.isAlive(), "the thread went on");
+        assertEquals(broken, game.failure());
+    }
 }

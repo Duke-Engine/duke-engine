@@ -2834,6 +2834,11 @@ final class DukeRtsApp extends SimpleApplication {
     }
 
     private void updateBanner() {
+        if (game.failure() != null) {
+            // over a game's own screens too: the world under it has stopped, and nothing else would say so
+            banner.show("THE GAME STOPPED", hudScale.of(cam.getWidth()), hudScale.of(cam.getHeight()));
+            return;
+        }
         banner.show(snapshot.hasBanner() && !shell.isDrawnByTheGame() ? snapshot.banner() : null,
                 hudScale.of(cam.getWidth()), hudScale.of(cam.getHeight()));
     }

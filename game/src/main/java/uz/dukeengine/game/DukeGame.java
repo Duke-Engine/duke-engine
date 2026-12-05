@@ -95,6 +95,7 @@ public final class DukeGame {
     private volatile boolean started;
     /** Whether the simulation's thread was ever started. */
     private volatile boolean running;
+    private volatile Throwable failure;
 
     private final Roster roster = new Roster();
     private final Content content = new Content();
@@ -818,11 +819,24 @@ public final class DukeGame {
         boot();
         running = true;
         var engineThread = new Thread(() -> {
-            engine.execute();
-            netplay.close(); // the match is over for this machine; the others are told it has gone
+            try {
+                engine.execute();
+            } catch (RuntimeException | Error e) {
+                failure = e; // the engine has logged it
+            } finally {
+                netplay.close(); // the match is over for this machine; the others are told it has gone
+            }
         }, "duke-sim");
         engineThread.start();
         return engineThread;
+    }
+
+    /**
+     * What stopped the simulation's thread, or null while it runs or once it has ended as asked. The world it left is
+     * the last one a snapshot shows; the 3D client says so over it, a game that draws its own screens asks here.
+     */
+    public Throwable failure() {
+        return failure;
     }
 
     /**

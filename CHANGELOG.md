@@ -23,6 +23,10 @@ now 0.12). Nothing to change.
 The simulation's thread no longer spins a whole core between frames: `GameEngine` parks for all but the last
 millisecond of each wait (a capped loop's thread at 4% of a core, was 99%), at the same pace. Nothing to change.
 
+A simulation that throws no longer leaves the window on a frozen world in silence: the exception is logged with its
+stack, a network match lets go of its peers all the same, `DukeGame.failure()` says what stopped it, and the 3D window
+shows "THE GAME STOPPED". A game that draws its own screens may ask `failure()` to say it its own way.
+
 ## 0.10.1
 
 A thread that ever loaded through an asset manager no longer keeps it alive: the per-thread loaders and locators are

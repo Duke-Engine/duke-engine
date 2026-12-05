@@ -1,5 +1,6 @@
 package uz.dukeengine.core;
 
+import java.util.logging.Level;
 import java.util.logging.Logger;
 
 /**
@@ -178,8 +179,8 @@ public abstract class GameEngine extends SubsystemInterface {
             prevTime = now;
             try {
                 update();
-            } catch (RuntimeException e) {
-                LOG.severe(() -> "Uncaught exception in GameEngine.update: " + e);
+            } catch (RuntimeException | Error e) {
+                LOG.log(Level.SEVERE, "Uncaught exception in GameEngine.update", e);
                 throw e;
             }
             throttleRender();
