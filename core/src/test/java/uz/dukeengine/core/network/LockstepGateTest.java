@@ -453,4 +453,30 @@ class LockstepGateTest {
                 "a guest cannot decide the game's membership, so it must say it is cut off");
         assertFalse(gate.beforeStep(logic), "and it must never step again");
     }
+
+    /**
+     * A packet for a frame no peer can be near — a guest's lie — is not taken in: the silence of a player whose link
+     * then closes is filled up to a frame in play, not frame by frame up to it.
+     */
+    @Test
+    void aPacketFarAheadIsIgnoredAndTheLeavingStillComesAtOnce() {
+        var board = new Switchboard();
+        var peers = peers(2, board);
+        for (int turn = 0; turn < 10; turn++) {
+            stepAll(peers);
+        }
+        var sent = new ArrayList<NetMessage>();
+        board.portFor(1).subscribe(sent::add);
+        board.portFor(2).send(new CommandPacket(Integer.MAX_VALUE - 1, 2, List.of()));
+        board.portFor(2).send(new CommandPacket(3, 7, List.of())); // nobody's
+
+        org.junit.jupiter.api.Assertions.assertTimeoutPreemptively(java.time.Duration.ofSeconds(5), () -> {
+            board.cut(2);
+            peers.getFirst().step();
+        });
+        var left = sent.stream().filter(PeerLeft.class::isInstance).map(PeerLeft.class::cast).toList();
+        assertEquals(1, left.size());
+        assertTrue(left.getFirst().fromFrame() < peers.getFirst().logic.getFrame() + 20, "left from " + left);
+        assertTrue(sent.size() < 30, "silence filled frame by frame: " + sent.size());
+    }
 }

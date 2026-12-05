@@ -185,8 +185,22 @@ public final class MultiplayerRelay implements AutoCloseable {
         if (seat < 1 || seat > playerCount || !gone.add(seat)) {
             return false;
         }
-        transport.send(new PeerLeft(seat, highestHeld.getOrDefault(seat, -1) + 1));
+        transport.send(new PeerLeft(seat, heldOf(seat) + 1));
         return true;
+    }
+
+    /**
+     * The highest frame of {@code seat}'s packets that counts: none of an honest one's is more than a few delays past
+     * another's, so a frame far past the rest is a lie that, taken whole, would stall every machine until it came.
+     */
+    private int heldOf(int seat) {
+        int held = highestHeld.getOrDefault(seat, -1);
+        for (var other : highestHeld.entrySet()) {
+            if (other.getKey() != seat && !gone.contains(other.getKey())) {
+                held = Math.min(held, other.getValue() + MultiplayerSession.FRAME_DELAY * 4);
+            }
+        }
+        return held;
     }
 
     /** A message relayed, or the relay's own: kept track of, then told. */

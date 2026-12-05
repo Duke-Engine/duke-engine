@@ -98,6 +98,12 @@ public final class LockstepGate {
     public record Waiting(int player, long silentMillis) {
     }
 
+    /**
+     * How many frame delays ahead of this peer a packet may be: a peer runs a frame only with everyone's packet for it,
+     * so none is more than a delay ahead of another, nor sends more than a delay past its own frame — two, and room.
+     */
+    private static final int MOST_AHEAD = 4;
+
     /** How many run frames' packets are kept to resend: no peer is more than a frame delay or two behind another. */
     private static final int HISTORY_FRAMES = 64;
 
@@ -303,7 +309,6 @@ public final class LockstepGate {
             return false;
         }
         if (!primed) {
-            primed = true;
             // Nobody has any input yet, but the first frames still need everyone's
             // "nothing from me" before they can run — from the frame the world is at, which a loaded save puts
             // past 0.
@@ -312,6 +317,7 @@ public final class LockstepGate {
                 transport.send(new CommandPacket(frame, localPlayer, List.of()));
             }
             nextSubmitFrame = Math.max(nextSubmitFrame, from + frameDelay);
+            primed = true; // after its own echoes: until now this peer did not know which frame its world is at
         }
 
         int frame = logic.getFrame();
@@ -462,6 +468,13 @@ public final class LockstepGate {
     private void receive(NetMessage message) {
         switch (message) {
             case CommandPacket packet -> {
+                if (!scheduler.getPlayers().contains(packet.playerIndex())
+                        || primed && packet.frame() > nextFrame + frameDelay * MOST_AHEAD) {
+                    // No peer can be that far ahead; taken in, a lost link would fill silence up to it, frame by frame.
+                    LOG.warning(() -> "a packet no peer could have sent, ignored: player " + packet.playerIndex()
+                            + ", frame " + packet.frame() + " with " + nextFrame + " next");
+                    return;
+                }
                 lastHeard.put(packet.playerIndex(), System.currentTimeMillis());
                 highestHeld.merge(packet.playerIndex(), packet.frame(), Math::max);
                 if (packet.frame() < nextFrame) {
@@ -614,7 +627,9 @@ public final class LockstepGate {
             }
             // Far enough ahead that nobody has run it — and past every packet of theirs anybody could have had, as
             // the relay has seen each: a frame some peer ran with their commands is a frame all run with them.
-            int fromFrame = Math.max(frame + frameDelay, highestHeld.getOrDefault(player, -1) + 1);
+            // (Held no further than any peer can be ahead: a packet taken in before this peer knew its frame is unchecked.)
+            int held = Math.min(highestHeld.getOrDefault(player, -1), frame + frameDelay * MOST_AHEAD);
+            int fromFrame = Math.max(frame + frameDelay, held + 1);
             for (int f = frame; f < fromFrame; f++) {
                 if (!scheduler.hasSubmitted(f, player)) {
                     transport.send(new CommandPacket(f, player, List.of()));

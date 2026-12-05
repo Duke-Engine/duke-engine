@@ -10,6 +10,7 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 import java.util.function.IntConsumer;
+import java.util.logging.Logger;
 
 /**
  * The host's end of a game: one connection per guest, and everything that
@@ -28,11 +29,15 @@ import java.util.function.IntConsumer;
  */
 public final class HostTransport implements Transport, AutoCloseable {
 
+    private static final Logger LOG = Logger.getLogger(HostTransport.class.getName());
+
     /** One guest's connection: a socket's lines, or a channel of lines the game opened itself. */
     private static final class Link {
         final int playerIndex;
         final LineChannel channel;
         volatile boolean open = true;
+        /** Still sending what it held for others, to a relay found again: read on its reader's thread only. */
+        boolean resending;
 
         Link(int playerIndex, LineChannel channel) {
             this.playerIndex = playerIndex;
@@ -45,6 +50,7 @@ public final class HostTransport implements Transport, AutoCloseable {
     }
 
     private final PacketCodec codec;
+    private final boolean takesResends;
     private final Map<Integer, Link> links = new ConcurrentHashMap<>();
     private final CopyOnWriteArrayList<Consumer<NetMessage>> listeners = new CopyOnWriteArrayList<>();
     private final CopyOnWriteArrayList<IntConsumer> lostListeners = new CopyOnWriteArrayList<>();
@@ -55,7 +61,20 @@ public final class HostTransport implements Transport, AutoCloseable {
     private volatile boolean running = true;
 
     public HostTransport(PacketCodec codec) {
+        this(codec, false);
+    }
+
+    private HostTransport(PacketCodec codec, boolean takesResends) {
         this.codec = codec;
+        this.takesResends = takesResends;
+    }
+
+    /**
+     * A relay found again after the first has gone: each guest may first send others' packets it held, until it says
+     * {@link Resent} — see {@link LockstepGate}.
+     */
+    public static HostTransport takingResends(PacketCodec codec) {
+        return new HostTransport(codec, true);
     }
 
     /**
@@ -69,6 +88,7 @@ public final class HostTransport implements Transport, AutoCloseable {
     /** The same, over a channel of lines the game opened itself — see {@link LineChannel}. */
     public void addGuest(int playerIndex, LineChannel channel) {
         var link = new Link(playerIndex, channel);
+        link.resending = takesResends;
         links.put(playerIndex, link);
         var reader = new Thread(() -> readLoop(link), "lockstep-reader-" + playerIndex);
         reader.setDaemon(true);
@@ -186,14 +206,38 @@ public final class HostTransport implements Transport, AutoCloseable {
             while (running && link.open && (line = link.channel.receive()) != null) {
                 if (NetFraming.isAside(line)) {
                     passOn(link, NetFraming.asideOf(line).text());
-                } else {
-                    inbox.add(new Arrival(link.playerIndex, NetFraming.decode(line, codec)));
+                    continue;
                 }
+                var message = NetFraming.decode(line, codec);
+                if (!mayCome(link, message)) {
+                    LOG.warning(() -> "guest " + link.playerIndex + " sent what is not its to send; let go: " + message);
+                    break;
+                }
+                inbox.add(new Arrival(link.playerIndex, message));
             }
         } catch (RuntimeException unreadable) {
             // a line nobody can read: without its end told, the game would wait on this guest for good
         }
         inbox.add(new Arrival(link.playerIndex, null)); // the end of the link is the news
+    }
+
+    /**
+     * Whether a guest may say this: only what a guest says, and only in its own name — a forged leaving, halt or
+     * packet would be relayed to every machine as the host's word. Another's packets come only as a resend.
+     */
+    private static boolean mayCome(Link link, NetMessage message) {
+        int self = link.playerIndex;
+        return switch (message) {
+            case CommandPacket packet -> packet.playerIndex() == self || link.resending;
+            case FrameChecksum sum -> sum.playerIndex() == self;
+            case LoadProgress progress -> progress.playerIndex() == self;
+            case ChatLine line -> line.sender() == self;
+            case Resent resent -> {
+                link.resending = false;
+                yield resent.playerIndex() == self;
+            }
+            case PeerLeft _, SessionHalted _ -> false;
+        };
     }
 
     /** A guest's line to the others, in its own name whatever it claims. */

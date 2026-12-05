@@ -27,6 +27,12 @@ A simulation that throws no longer leaves the window on a frozen world in silenc
 stack, a network match lets go of its peers all the same, `DukeGame.failure()` says what stopped it, and the 3D window
 shows "THE GAME STOPPED". A game that draws its own screens may ask `failure()` to say it its own way.
 
+A host takes from a guest only what a guest says, in its own name — its packets, checksums, progress, chat and
+`Resent` — and lets go of a guest that sends anything else (a `PeerLeft`, a `SessionHalted`, another's packet); a relay
+found again after the first has gone (`HostTransport.takingResends`) also takes the others' packets a guest held, until
+it says `Resent`. A packet for a frame no peer can be near is ignored, and a seat's leaving is told from a frame in
+play, so one lying guest can no longer stall every machine until frame 2^31. Nothing to change.
+
 ## 0.10.1
 
 A thread that ever loaded through an asset manager no longer keeps it alive: the per-thread loaders and locators are

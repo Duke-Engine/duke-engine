@@ -125,7 +125,7 @@ public final class MultiplayerSession implements AutoCloseable {
 
     /** This machine the relay now: every other player still in, taken on as it reconnects, for a while. */
     private RelayFallback.Relay relayFor(SortedSet<Integer> stillIn) {
-        var relay = new HostTransport(wire());
+        var relay = HostTransport.takingResends(wire());
         later.add(relay);
         var reached = new TreeSet<Integer>();
         long until = System.currentTimeMillis() + REJOIN_MILLIS;
