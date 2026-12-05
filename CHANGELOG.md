@@ -25,7 +25,8 @@ millisecond of each wait (a capped loop's thread at 4% of a core, was 99%), at t
 
 A simulation that throws no longer leaves the window on a frozen world in silence: the exception is logged with its
 stack, a network match lets go of its peers all the same, `DukeGame.failure()` says what stopped it, and the 3D window
-shows "THE GAME STOPPED". A game that draws its own screens may ask `failure()` to say it its own way.
+shows "THE GAME STOPPED". A game that draws its own screens may ask `failure()` to say it its own way. A throw while the
+game is being stopped is logged, and is no failure.
 
 A host takes from a guest only what a guest says, in its own name — its packets, checksums, progress, chat and
 `Resent` — and lets go of a guest that sends anything else (a `PeerLeft`, a `SessionHalted`, another's packet); a relay

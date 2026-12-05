@@ -93,6 +93,8 @@ public final class DukeGame {
     private LogicDriver driver;
     private MatchEngine engine;
     private volatile boolean started;
+    private static final java.util.logging.Logger LOG = java.util.logging.Logger.getLogger(DukeGame.class.getName());
+
     /** Whether the simulation's thread was ever started. */
     private volatile boolean running;
     private volatile Throwable failure;
@@ -822,7 +824,12 @@ public final class DukeGame {
             try {
                 engine.execute();
             } catch (RuntimeException | Error e) {
-                failure = e; // the engine has logged it
+                if (engine.isQuitting()) {
+                    LOG.log(java.util.logging.Level.WARNING, "the simulation threw as it was stopped", e);
+                } else {
+                    failure = e;
+                    LOG.log(java.util.logging.Level.SEVERE, "the simulation's thread has stopped", e);
+                }
             } finally {
                 netplay.close(); // the match is over for this machine; the others are told it has gone
             }

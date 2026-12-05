@@ -242,4 +242,43 @@ class DukeGameTest {
         assertEquals(game.getSnapshot().frame(), taken.frame());
         assertTrue(taken == game.takeSnapshot(), "nothing new: the same frame, its moments not told again");
     }
+
+    /** A throw as the game is being stopped is said in the log, and is no failure of a game that was asked to end. */
+    @Test
+    void aThrowWhileStoppingIsLoggedNotAFailure() throws InterruptedException {
+        var game = DukeGame.create("test").loadUnits(uz.dukeengine.rts.RtsFlavour.STARTER_UNITS);
+        game.addPlayer("You", Colour.BLUE);
+        var logged = new java.util.concurrent.CopyOnWriteArrayList<java.util.logging.LogRecord>();
+        var handler = new java.util.logging.Handler() {
+            @Override
+            public void publish(java.util.logging.LogRecord record) {
+                logged.add(record);
+            }
+
+            @Override
+            public void flush() {
+            }
+
+            @Override
+            public void close() {
+            }
+        };
+        var logger = java.util.logging.Logger.getLogger(DukeGame.class.getName());
+        logger.addHandler(handler);
+        try {
+            var running = game.startEngineOnly();
+            game.runBetweenFrames(() -> {
+                game.stop();
+                throw new IllegalStateException("a subsystem's bug on the way out");
+            });
+            running.join(5000);
+
+            assertFalse(running.isAlive());
+            assertEquals(null, game.failure(), "a game asked to stop did not fail");
+            assertTrue(logged.stream().anyMatch(r -> r.getThrown() != null
+                    && "a subsystem's bug on the way out".equals(r.getThrown().getMessage())), "not said");
+        } finally {
+            logger.removeHandler(handler);
+        }
+    }
 }
