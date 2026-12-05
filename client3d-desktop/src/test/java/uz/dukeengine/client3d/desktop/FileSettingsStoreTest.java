@@ -58,4 +58,47 @@ class FileSettingsStoreTest {
         store().inheritFrom(older, "volume");
         assertEquals(25, volume(store()), "the file is the truth once it exists");
     }
+
+    /** Each game its own file, begun from the one every game shared, once: nobody loses what he set. */
+    @Test
+    void eachGameHasItsOwnFileBegunFromTheSharedOne() throws IOException {
+        var shared = new FileSettingsStore(folder, null);
+        shared.write("volume=40\n".getBytes());
+        assertEquals(folder.resolve(".duke-engine/settings.properties"), shared.file());
+
+        var romchi = new FileSettingsStore(folder, "uz.dukeengine.romchi.Main");
+        assertEquals(folder.resolve(".duke-engine/uz.dukeengine.romchi.Main/settings.properties"), romchi.file());
+        assertEquals(40, volume(romchi), "begun from the shared file");
+        romchi.write("volume=10\n".getBytes());
+
+        var dungeon = new FileSettingsStore(folder, "uz.dukeengine.dungeon.Main");
+        assertEquals(40, volume(dungeon), "not the other game's");
+        shared.write("volume=70\n".getBytes());
+        assertEquals(10, volume(new FileSettingsStore(folder, "uz.dukeengine.romchi.Main")), "only once");
+    }
+
+    /** A write replaces the file whole, through a file beside it, and leaves nothing else behind. */
+    @Test
+    void aWriteReplacesTheFileWhole() throws IOException {
+        var store = store();
+        store.write("volume=30\n".getBytes());
+        org.junit.jupiter.api.Assumptions.assumeTrue(
+                java.nio.file.FileSystems.getDefault().supportedFileAttributeViews().contains("unix"));
+        var before = java.nio.file.Files.getAttribute(store.file(), "unix:ino");
+        store.write("volume=20\n".getBytes());
+
+        assertEquals(20, volume(store));
+        org.junit.jupiter.api.Assertions.assertNotEquals(before,
+                java.nio.file.Files.getAttribute(store.file(), "unix:ino"), "written in place, not replaced");
+        try (var left = java.nio.file.Files.list(folder)) {
+            assertEquals(1, left.count(), "a draft left behind");
+        }
+    }
+
+    @Test
+    void theGameRunningIsNamedByItsMainClass() {
+        var name = FileSettingsStore.runningGame();
+        org.junit.jupiter.api.Assertions.assertNotNull(name, "this JVM says what it runs");
+        org.junit.jupiter.api.Assertions.assertTrue(name.matches("[\\w.$-]+"), name);
+    }
 }

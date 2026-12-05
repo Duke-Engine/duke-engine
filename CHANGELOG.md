@@ -54,6 +54,11 @@ lines are shorter — a file sent aside in 48 KB pieces is.
 
 `GameEngine.setQuitting` from another thread is always seen by the loop (the flag is volatile). Nothing to change.
 
+On a desktop each game keeps its settings in a file of its own, `~/.duke-engine/<its main class>/settings.properties`,
+rather than every game on the engine sharing `~/.duke-engine/settings.properties` and each other's keys; a game's file is
+begun once from the shared one, so nobody loses what he set. The file is written whole or not at all (a temporary file
+moved over it), so a game killed mid-write no longer leaves a half file read as defaults. Nothing to change.
+
 ## 0.10.1
 
 A thread that ever loaded through an asset manager no longer keeps it alive: the per-thread loaders and locators are

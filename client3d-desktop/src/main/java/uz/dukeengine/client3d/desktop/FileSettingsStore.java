@@ -2,9 +2,12 @@ package uz.dukeengine.client3d.desktop;
 
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.util.Properties;
+import java.util.jar.JarFile;
 import java.util.logging.Logger;
 import java.util.prefs.Preferences;
 import uz.dukeengine.client3d.platform.SettingsStore;
@@ -12,7 +15,8 @@ import uz.dukeengine.client3d.platform.SettingsStore;
 /**
  * The settings as a file a player can see, copy between machines and delete when something has gone wrong with it. It
  * lives beside the user rather than beside the game, because a game that writes into its own folder cannot be
- * installed where it belongs.
+ * installed where it belongs — in a folder of its own there, {@code ~/.duke-engine/<main class>/}, so two games on
+ * this engine do not share one file and each other's keys.
  */
 public final class FileSettingsStore implements SettingsStore {
 
@@ -22,12 +26,57 @@ public final class FileSettingsStore implements SettingsStore {
     private static final String[] OLDER_KEYS = {"volume", "fullscreen", "volEffects", "volVoice", "volMusic",
             "volAmbience", "musicTrack", "shake"};
 
+    /** What a main class's name may hold, and so a folder's. */
+    private static final String NAME = "[\\w.$-]+";
+
     private final Path file;
 
-    /** The player's own file, taking over what an older version left in the registry. */
+    /**
+     * The player's own file for the game running, taking over what an older version left: the file every game shared,
+     * or before it the registry.
+     */
     public FileSettingsStore() {
-        this(Path.of(System.getProperty("user.home"), ".duke-engine", "settings.properties"));
+        this(Path.of(System.getProperty("user.home")), runningGame());
         inheritFrom(Preferences.userRoot().node("duke-engine/game"), OLDER_KEYS);
+    }
+
+    /** The file of {@code game} under {@code home}, begun from the shared one; the shared one itself for no game. */
+    FileSettingsStore(Path home, String game) {
+        this(game == null ? sharedIn(home) : home.resolve(".duke-engine").resolve(game).resolve("settings.properties"));
+        if (game != null && !Files.exists(file) && Files.exists(sharedIn(home))) {
+            try {
+                write(Files.readAllBytes(sharedIn(home)));
+            } catch (IOException e) {
+                LOG.warning(() -> "could not keep the settings every game shared (" + e.getMessage() + ")");
+            }
+        }
+    }
+
+    private static Path sharedIn(Path home) {
+        return home.resolve(".duke-engine").resolve("settings.properties");
+    }
+
+    /**
+     * The game running, by its main class — the name a run from the IDE, from Gradle and from its jar share — or null
+     * where the JVM does not say. shortcut: read from {@code sun.java.command}, HotSpot's; another JVM shares the file.
+     */
+    static String runningGame() {
+        var command = System.getProperty("sun.java.command", "").strip();
+        var main = command.split("\\s+")[0];
+        int jar = command.indexOf(".jar");
+        if (main.endsWith(".jar") || jar > 0 && !main.matches(NAME)) { // java -jar, its path maybe with spaces in it
+            try (var file = new JarFile(command.substring(0, jar + 4))) {
+                var manifest = file.getManifest();
+                main = manifest == null ? null : manifest.getMainAttributes().getValue("Main-Class");
+            } catch (IOException e) {
+                return null;
+            }
+        }
+        if (main == null) {
+            return null;
+        }
+        main = main.substring(main.indexOf('/') + 1); // java -m module/class
+        return main.matches(NAME) ? main : null;
     }
 
     public FileSettingsStore(Path file) {
@@ -49,7 +98,18 @@ public final class FileSettingsStore implements SettingsStore {
     @Override
     public void write(byte[] settings) throws IOException {
         Files.createDirectories(file.getParent());
-        Files.write(file, settings);
+        // Whole or not at all: a write cut short — the game killed, the disk full — left a half file, read as defaults.
+        var draft = Files.createTempFile(file.getParent(), "settings", ".tmp");
+        try {
+            Files.write(draft, settings);
+            try {
+                Files.move(draft, file, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+            } catch (AtomicMoveNotSupportedException e) {
+                Files.move(draft, file, StandardCopyOption.REPLACE_EXISTING);
+            }
+        } finally {
+            Files.deleteIfExists(draft);
+        }
     }
 
     /**
