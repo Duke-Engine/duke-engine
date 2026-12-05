@@ -29,22 +29,6 @@ MaterialDef Ssr {
         TextureCubeMap ProbeMap2
         Matrix4 ProbeData3
         TextureCubeMap ProbeMap3
-        // The irradiance volumes PBRLighting read the view with (VolumeLighting.bindTo); Volume set only while they are bound.
-        Boolean Volume
-        Int VolumeCount
-        Texture2D VolumeAtlas0
-        Texture2D VolumeAtlas1
-        Texture2D VolumeAtlas2
-        Texture2D VolumeAtlas3
-        Vector4Array VolumeGrid
-        Vector3Array VolumeCounts
-        Vector3Array VolumeFirst
-        Vector3Array VolumeFadeLow
-        Vector3Array VolumeFadeHigh
-        Boolean VolumesLit
-        Boolean VolumeShow
-        Texture2D VolumeDepth
-        Vector2 VolumeNearFar
         // Show how much of the reflection the screen gives, as grey.
         Boolean OnlyReflection
         // Show what is left of the picture once the probes' specular is taken out of it: for the bench to check the probes are the ones PBRLighting used.
@@ -64,7 +48,6 @@ MaterialDef Ssr {
             NB_PROBES : Probes
             ONLY_REFLECTION : OnlyReflection
             PROBE_LEFT : ProbeLeft
-            VOLUME : Volume
         }
     }
 }

@@ -12,17 +12,6 @@ const float VOLUME_WRAP = 0.1;
 // The share of a point the finer volumes must hold for the coarser ones not to be read: a shown probe's weight eases to
 // 1 in half floats and stops a hair short, which had every pixel read all four volumes (lobby 3 ms a frame).
 const float VOLUME_ENOUGH = 0.95;
-// A surface this rough and rougher takes its probes' specular from the volumes where they hold it, the light round its
-// reflection's dominant direction over pi: the volumes hold the room's light, the probes the sky's, and where the screen's
-// reflection fades out (its edge, a miss) it now gives way to the room's. The volumes are L1 SH, a cosine lobe and no sharp
-// detail, so a glossier surface keeps the probes, which have it; between the two the volumes' share ramps in.
-const float VOLUME_GLOSS_FROM = 0.1;
-const float VOLUME_GLOSS_TO = 0.3;
-
-// How much of a surface's probe specular the volumes take where they hold the point fully.
-float volumeReflects(float roughness) {
-    return smoothstep(VOLUME_GLOSS_FROM, VOLUME_GLOSS_TO, roughness);
-}
 
 // The atlas texel of coefficient 0 of the probe at lattice cell (i, j, k) of a volume whose first probe is world cell
 // `first` (VolumeGrid.texel).
@@ -35,20 +24,15 @@ ivec2 volumeTexel(vec3 cell, vec3 counts, vec3 first) {
 // while some fade in); all 0 outside the volume or with no probe about it shown, where the caller takes a coarser light.
 // The probes are weighed and the point pushed off by `surface`, the geometry's own normal: a normal map's detail would make
 // the choice of probes change pixel to pixel and shimmer under TAA's jitter.
-//
-// `toward`: the same probes' irradiance on a surface facing `dir` instead, for the specular (see VOLUME_GLOSS_FROM).
-vec4 volumeIrradiance2(sampler2D atlas, vec3 origin, float spacing, vec3 counts, vec3 first, vec3 point, vec3 surface, vec3 normal,
-        vec3 dir, out vec3 toward) {
+vec4 volumeIrradiance(sampler2D atlas, vec3 origin, float spacing, vec3 counts, vec3 first, vec3 point, vec3 surface, vec3 normal) {
     vec3 biased = point + surface * (VOLUME_NORMAL_BIAS * spacing);
     vec3 at = (biased - origin) / spacing;
     vec3 base = floor(at);
-    toward = vec3(0.0);
     if (any(lessThan(base, vec3(0.0))) || any(greaterThanEqual(base + 1.0, counts))) {
         return vec4(0.0);
     }
     vec3 along = at - base;
     vec3 sum = vec3(0.0);
-    vec3 sumToward = vec3(0.0);
     float total = 0.0;
     float whole = 0.0;
     for (int c = 0; c < 8; c++) {
@@ -73,20 +57,9 @@ vec4 volumeIrradiance2(sampler2D atlas, vec3 origin, float spacing, vec3 counts,
         vec3 cz = texelFetch(atlas, texel + ivec2(3, 0), 0).rgb;
         vec3 e = VOLUME_A0 * VOLUME_Y0 * c0.rgb + VOLUME_A1 * VOLUME_Y1 * (cx.rgb * normal.x + cy * normal.y + cz * normal.z);
         sum += max(e, vec3(0.0)) * weight;
-        vec3 d = VOLUME_A0 * VOLUME_Y0 * c0.rgb + VOLUME_A1 * VOLUME_Y1 * (cx.rgb * dir.x + cy * dir.y + cz * dir.z);
-        sumToward += max(d, vec3(0.0)) * weight;
         total += weight;
     }
-    if (total <= 0.0) {
-        return vec4(0.0);
-    }
-    toward = sumToward / total;
-    return vec4(sum / total, min(1.0, total / whole));
-}
-
-vec4 volumeIrradiance(sampler2D atlas, vec3 origin, float spacing, vec3 counts, vec3 first, vec3 point, vec3 surface, vec3 normal) {
-    vec3 unused;
-    return volumeIrradiance2(atlas, origin, spacing, counts, first, point, surface, normal, normal, unused);
+    return total > 0.0 ? vec4(sum / total, min(1.0, total / whole)) : vec4(0.0);
 }
 
 #ifdef GI_VOLUME
@@ -141,50 +114,36 @@ float volumeFade(int v, vec3 point, vec3 surface) {
     return clamp(min(min(inside.x, inside.y), inside.z), 0.0, 1.0);
 }
 
-// sum with volume v added: it takes its share of what the finer volumes before it left (sum.a), as probeWeights does;
-// toward likewise, for `dir`.
-vec4 volumeAdd(vec4 sum, inout vec3 toward, sampler2D atlas, int v, vec3 point, vec3 surface, vec3 normal, vec3 dir) {
+// sum with volume v added: it takes its share of what the finer volumes before it left (sum.a), as probeWeights does.
+vec4 volumeAdd(vec4 sum, sampler2D atlas, int v, vec3 point, vec3 surface, vec3 normal) {
     float fade = volumeFade(v, point, surface);
     if (fade <= 0.0) {
         return sum;
     }
-    vec3 d;
-    vec4 e = volumeIrradiance2(atlas, g_VolumeGrid[v].xyz, g_VolumeGrid[v].w, g_VolumeCounts[v], g_VolumeFirst[v], point, surface,
-            normal, dir, d);
+    vec4 e = volumeIrradiance(atlas, g_VolumeGrid[v].xyz, g_VolumeGrid[v].w, g_VolumeCounts[v], g_VolumeFirst[v], point, surface, normal);
     float share = (1.0 - sum.a) * e.a * fade;
-    toward += d * share;
     return vec4(sum.rgb + e.rgb * share, sum.a + share);
 }
 
 // rgb the irradiance the volumes give the point, already weighted by a, the share of it they hold; the light probes
-// light the rest. `toward`: the same for a surface facing `dir` (weighted by a too).
-vec4 volumesIrradiance2(vec3 point, vec3 surface, vec3 normal, vec3 dir, out vec3 toward) {
+// light the rest.
+vec4 volumesIrradiance(vec3 point, vec3 surface, vec3 normal) {
     vec4 sum = vec4(0.0);
-    toward = vec3(0.0);
     if (!g_VolumesLit || volumeCovered()) {
         return sum;
     }
     if (g_VolumeCount > 0) {
-        sum = volumeAdd(sum, toward, g_VolumeAtlas0, 0, point, surface, normal, dir);
+        sum = volumeAdd(sum, g_VolumeAtlas0, 0, point, surface, normal);
     }
     if (g_VolumeCount > 1 && sum.a < VOLUME_ENOUGH) {
-        sum = volumeAdd(sum, toward, g_VolumeAtlas1, 1, point, surface, normal, dir);
+        sum = volumeAdd(sum, g_VolumeAtlas1, 1, point, surface, normal);
     }
     if (g_VolumeCount > 2 && sum.a < VOLUME_ENOUGH) {
-        sum = volumeAdd(sum, toward, g_VolumeAtlas2, 2, point, surface, normal, dir);
+        sum = volumeAdd(sum, g_VolumeAtlas2, 2, point, surface, normal);
     }
     if (g_VolumeCount > 3 && sum.a < VOLUME_ENOUGH) {
-        sum = volumeAdd(sum, toward, g_VolumeAtlas3, 3, point, surface, normal, dir);
+        sum = volumeAdd(sum, g_VolumeAtlas3, 3, point, surface, normal);
     }
-    if (sum.a >= VOLUME_ENOUGH) {
-        toward /= sum.a;
-        return vec4(sum.rgb / sum.a, 1.0);
-    }
-    return sum;
-}
-
-vec4 volumesIrradiance(vec3 point, vec3 surface, vec3 normal) {
-    vec3 unused;
-    return volumesIrradiance2(point, surface, normal, normal, unused);
+    return sum.a >= VOLUME_ENOUGH ? vec4(sum.rgb / sum.a, 1.0) : sum;
 }
 #endif
