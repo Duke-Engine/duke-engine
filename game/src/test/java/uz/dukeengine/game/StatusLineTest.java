@@ -93,4 +93,17 @@ class StatusLineTest {
         assertEquals(java.util.List.of(), snapshot.commands(), "a game that asked for no bar");
         assertFalse(snapshot.hasStatus());
     }
+
+    /** Said before the match is booted, as a game sets up its first wave: shown from its first frame, not lost. */
+    @Test
+    void aBannerAndAStatusSetBeforeBootAreShown() {
+        var game = DukeGame.create("test").loadUnits(uz.dukeengine.rts.RtsFlavour.STARTER_UNITS);
+        game.addPlayer("You", Colour.BLUE);
+        game.setBanner("WAVE 1");
+        game.setStatus("Wave 1 of 5");
+        game.runHeadless(1);
+
+        assertEquals("WAVE 1", game.getSnapshot().banner());
+        assertEquals("Wave 1 of 5", game.getSnapshot().status());
+    }
 }

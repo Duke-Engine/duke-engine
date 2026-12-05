@@ -74,6 +74,9 @@ seated guest home with an exception. Over channels the game opens (`host(Guests,
 (`MultiplayerRelay.admit`) a channel that says nothing for 5 s is let go the same way, and the relay's `close()` no longer
 waits on one. Nothing to change.
 
+A banner or a status line set before the match is booted (`DukeGame.setBanner`, `setStatus`) is shown from its first
+frame rather than lost. Nothing to change.
+
 ## 0.10.1
 
 A thread that ever loaded through an asset manager no longer keeps it alive: the per-thread loaders and locators are

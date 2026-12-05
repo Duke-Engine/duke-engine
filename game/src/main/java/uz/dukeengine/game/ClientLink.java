@@ -20,6 +20,8 @@ final class ClientLink {
     private volatile int keepFrames;
     private volatile int keepDeadFrames;
     private boolean hearsThroughFog;
+    private volatile String banner;
+    private volatile String status;
 
     /** The client, or null before the match is set up. */
     MatchClient client() {
@@ -32,6 +34,8 @@ final class ClientLink {
         client.remember(remembers);
         client.keepOutOfSight(keepFrames, keepDeadFrames);
         client.hearThroughFog(hearsThroughFog);
+        client.setBanner(banner);
+        client.setStatus(status);
         return client;
     }
 
@@ -71,12 +75,14 @@ final class ClientLink {
     }
 
     void setBanner(String banner) {
+        this.banner = banner;
         if (client != null) {
             client.setBanner(banner);
         }
     }
 
     void setStatus(String status) {
+        this.status = status;
         if (client != null) {
             client.setStatus(status);
         }
