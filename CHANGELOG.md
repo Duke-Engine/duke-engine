@@ -59,6 +59,9 @@ rather than every game on the engine sharing `~/.duke-engine/settings.properties
 begun once from the shared one, so nobody loses what he set. The file is written whole or not at all (a temporary file
 moved over it), so a game killed mid-write no longer leaves a half file read as defaults. Nothing to change.
 
+`FirstPersonCamera` stops when the player is not playing (a menu open, the window left): its `velocity()` reads zero
+there, and a walk does not carry on for a moment once he is back. Nothing to change.
+
 ## 0.10.1
 
 A thread that ever loaded through an asset manager no longer keeps it alive: the per-thread loaders and locators are

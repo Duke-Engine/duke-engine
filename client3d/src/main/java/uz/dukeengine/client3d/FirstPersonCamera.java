@@ -214,6 +214,7 @@ public final class FirstPersonCamera implements ControlScheme {
         // Frozen, the mouse is free and is its own pointer: a cross in the middle would point at nothing.
         crosshair.setCullHint(frozen ? Spatial.CullHint.Always : Spatial.CullHint.Inherit);
         if (!playing) {
+            velocity.zero(); // a menu or another window has the keys: he has stopped, and starts again from still
             return;
         }
         float[] moved = context.mouseMoved();

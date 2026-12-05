@@ -202,4 +202,32 @@ class FirstPersonCameraTest {
         }
         assertEquals(3f, camera.velocity().length(), 1e-4f);
     }
+
+    /** A menu opened, or the window left, mid-walk: the walk stops there, and does not carry on once he is back. */
+    @Test
+    void notPlayingStopsTheWalk() {
+        var camera = new FirstPersonCamera(ROOM);
+        var playing = new boolean[] {true};
+        var font = new com.jme3.font.BitmapFont();
+        font.setCharSet(new com.jme3.font.BitmapCharacterSet());
+        font.setPages(new com.jme3.material.Material[0]);
+        var gui = new Node("gui");
+        camera.attach((ControlScheme.Context) java.lang.reflect.Proxy.newProxyInstance(getClass().getClassLoader(),
+                new Class<?>[] {ControlScheme.Context.class}, (proxy, method, args) -> switch (method.getName()) {
+                    case "playing" -> playing[0];
+                    case "keyHeld" -> (char) args[0] == 'W';
+                    case "mouseMoved" -> new float[2];
+                    case "font" -> font;
+                    case "gui" -> gui;
+                    default -> null;
+                }));
+        for (int i = 0; i < 30; i++) {
+            camera.frame(1f / 60f);
+        }
+        assertTrue(camera.velocity().length() > 1f, "walking");
+
+        playing[0] = false;
+        camera.frame(1f / 60f);
+        assertEquals(0f, camera.velocity().length(), "still walking behind the menu");
+    }
 }
