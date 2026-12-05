@@ -2,6 +2,8 @@ package uz.dukeengine.render;
 
 import com.jme3.asset.AssetManager;
 import com.jme3.light.IrradianceVolumes;
+import com.jme3.material.Material;
+import com.jme3.math.FastMath;
 import com.jme3.math.Vector3f;
 import com.jme3.math.Vector4f;
 import com.jme3.post.SceneProcessor;
@@ -17,6 +19,7 @@ import com.jme3.scene.Node;
 import com.jme3.shader.Shader;
 import com.jme3.shader.VarType;
 import com.jme3.texture.FrameBuffer;
+import com.jme3.ui.Picture;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
@@ -47,6 +50,11 @@ public final class VolumeLighting implements SceneProcessor, IrradianceVolumes {
     static final float NEAR_SPACING = 4f;
     static final float FAR_SPACING = 16f;
     static final int[] CASCADE_COUNTS = {32, 8, 32};
+    /**
+     * How long the shown light takes to go most of the way (1 - 1/e) to a new capture, in seconds: a probe's step spread
+     * over some thirty frames, under what a held eye sees flicker.
+     */
+    static final float SETTLE_SECONDS = 0.5f;
     /** The refresh's cost is logged once in this many frames. */
     private static final int LOG_EVERY = 600;
     private static final String[] ATLASES = {"g_VolumeAtlas0", "g_VolumeAtlas1", "g_VolumeAtlas2", "g_VolumeAtlas3"};
@@ -61,7 +69,11 @@ public final class VolumeLighting implements SceneProcessor, IrradianceVolumes {
     private final Vector4f[] grids = new Vector4f[MOST_READ];
     private final Vector3f[] counts = new Vector3f[MOST_READ];
     private final Vector3f[] firsts = new Vector3f[MOST_READ];
+    private final Vector3f[] fadeLows = new Vector3f[MOST_READ];
+    private final Vector3f[] fadeHighs = new Vector3f[MOST_READ];
     private final List<IrradianceVolume> released = new ArrayList<>();
+    private Material blend;
+    private final Picture blendQuad = new Picture("volume blend");
     private List<Vector3f[]> sunless = List.of();
     private boolean outdoors;
     private boolean showLightOnly;
@@ -79,6 +91,8 @@ public final class VolumeLighting implements SceneProcessor, IrradianceVolumes {
         Arrays.setAll(grids, i -> new Vector4f());
         Arrays.setAll(counts, i -> new Vector3f());
         Arrays.setAll(firsts, i -> new Vector3f());
+        Arrays.setAll(fadeLows, i -> new Vector3f());
+        Arrays.setAll(fadeHighs, i -> new Vector3f());
     }
 
     /** Whether this GPU can capture and read the volumes: what it cannot is lit by the light probes alone. */
@@ -133,6 +147,13 @@ public final class VolumeLighting implements SceneProcessor, IrradianceVolumes {
     public void initialize(RenderManager rm, ViewPort vp) {
         renderManager = rm;
         viewPort = vp;
+        blend = new Material(assets, "Common/MatDefs/Duke/VolumeBlend.j3md");
+        blend.getAdditionalRenderState().setDepthTest(false);
+        blend.getAdditionalRenderState().setDepthWrite(false);
+        blendQuad.setWidth(1f);
+        blendQuad.setHeight(1f);
+        blendQuad.setMaterial(blend);
+        blendQuad.updateGeometricState();
     }
 
     @Override
@@ -162,7 +183,9 @@ public final class VolumeLighting implements SceneProcessor, IrradianceVolumes {
         for (var cascade : cascades) {
             var fresh = cascade.follow(eye);
             if (!fresh.isEmpty()) {
-                captureOf(cascade).clear(cascade.grid(), cascade.atlas(), fresh);
+                for (var atlas : cascade.atlases()) {
+                    captureOf(cascade).clear(cascade.grid(), atlas, fresh);
+                }
             }
         }
         var plan = VolumeSchedule.plan(volumes.stream().map(IrradianceVolume::schedule).toList(), eye, VolumeSchedule.BUDGET, frame);
@@ -175,6 +198,7 @@ public final class VolumeLighting implements SceneProcessor, IrradianceVolumes {
                 refreshed += probes.size();
             }
         }
+        show(volumes, 1f - FastMath.exp(-tpf / SETTLE_SECONDS));
         refreshMillis = (System.nanoTime() - start) / 1e6f;
         if (++frame % LOG_EVERY == 0 && LOG.isLoggable(Level.FINE)) {
             LOG.fine(String.format("%d probes refreshed in %.3f ms (CPU), %d volumes, %d probes waiting", refreshed,
@@ -183,6 +207,30 @@ public final class VolumeLighting implements SceneProcessor, IrradianceVolumes {
         chooseRead(volumes, eye);
         camera = viewPort.getCamera();
         renderManager.setIrradianceVolumes(this);
+    }
+
+    /** Moves each volume's shown light {@code rate} of the way to what its captures hold. */
+    private void show(List<IrradianceVolume> volumes, float rate) {
+        var renderer = renderManager.getRenderer();
+        var previousBuffer = renderer.getCurrentFrameBuffer();
+        var previousCamera = renderManager.getCurrentCamera();
+        blend.setFloat("Rate", rate);
+        for (var volume : volumes) {
+            blend.setTexture("Target", volume.atlas().getColorTarget().getTexture());
+            blend.setTexture("Shown", volume.shown().getColorTarget().getTexture());
+            var next = volume.next();
+            renderer.setFrameBuffer(next);
+            renderer.setViewPort(0, 0, next.getWidth(), next.getHeight());
+            renderer.setClipRect(0, 0, next.getWidth(), next.getHeight());
+            renderManager.renderGeometry(blendQuad);
+            volume.turn();
+        }
+        renderer.setFrameBuffer(previousBuffer);
+        if (previousCamera != null) {
+            renderManager.setCamera(previousCamera, false);
+        } else {
+            renderer.clearClipRect();
+        }
     }
 
     /** The volumes the pixels read, finest first: the {@link #MOST_READ} nearest the eye. */
@@ -196,7 +244,27 @@ public final class VolumeLighting implements SceneProcessor, IrradianceVolumes {
             grids[v].set(grid.origin().x, grid.origin().y, grid.origin().z, grid.spacing());
             counts[v].set(grid.counts()[0], grid.counts()[1], grid.counts()[2]);
             firsts[v].set(grid.first()[0], grid.first()[1], grid.first()[2]);
+            fadeBox(grid, cascades.contains(read.get(v)) ? eye : null, fadeLows[v], fadeHighs[v]);
         }
+    }
+
+    /**
+     * The box, in {@code grid}'s cells, its volume lights fully (the shader's {@code volumeFade}, which falls to nothing a
+     * cell past it): one cell in from the lattice's edge for a fixed volume; for a cascade round {@code eye}, centred on the
+     * eye and as far out as the cascade's first cell can lag it, so that it moves with the eye, not a cell at a time.
+     */
+    static void fadeBox(VolumeGrid grid, Vector3f eye, Vector3f low, Vector3f high) {
+        var counts = grid.counts();
+        if (eye == null) {
+            low.set(1f, 1f, 1f);
+            high.set(counts[0] - 2f, counts[1] - 2f, counts[2] - 2f);
+            return;
+        }
+        var at = eye.subtract(grid.origin()).divideLocal(grid.spacing());
+        // The eye stands within [n/2, n/2 + 1) cells of the origin: n/2 - 3 either side keeps the box and its fading cell
+        // where every point has its eight probes.
+        low.set(at.x - (counts[0] / 2 - 3), at.y - (counts[1] / 2 - 3), at.z - (counts[2] / 2 - 3));
+        high.set(at.x + (counts[0] / 2 - 3), at.y + (counts[1] / 2 - 3), at.z + (counts[2] / 2 - 3));
     }
 
     /** How far {@code eye} is from the box the lattice spans: 0 within it. */
@@ -265,7 +333,7 @@ public final class VolumeLighting implements SceneProcessor, IrradianceVolumes {
     public int bind(Renderer renderer, Shader shader, int unit) {
         try {
             for (int v = 0; v < read.size(); v++) {
-                renderer.setTexture(unit + v, read.get(v).atlas().getColorTarget().getTexture());
+                renderer.setTexture(unit + v, read.get(v).shown().getColorTarget().getTexture());
             }
         } catch (TextureUnitException e) {
             throw new IllegalStateException("no texture units left for the irradiance volumes from " + unit, e);
@@ -278,6 +346,8 @@ public final class VolumeLighting implements SceneProcessor, IrradianceVolumes {
         shader.getUniform("g_VolumeGrid").setValue(VarType.Vector4Array, grids);
         shader.getUniform("g_VolumeCounts").setValue(VarType.Vector3Array, counts);
         shader.getUniform("g_VolumeFirst").setValue(VarType.Vector3Array, firsts);
+        shader.getUniform("g_VolumeFadeLow").setValue(VarType.Vector3Array, fadeLows);
+        shader.getUniform("g_VolumeFadeHigh").setValue(VarType.Vector3Array, fadeHighs);
         shader.getUniform("g_VolumeShow").setValue(VarType.Boolean, showLightOnly);
         return unit + read.size();
     }

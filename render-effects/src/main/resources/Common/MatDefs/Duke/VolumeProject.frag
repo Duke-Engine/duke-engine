@@ -11,7 +11,8 @@ uniform int m_Slot;
 
 varying vec2 texCoord;
 
-// Drawn over the probe's four atlas texels: coefficient c of ShL1.project, and in c0's alpha whether the probe is valid.
+// Drawn over the probe's four atlas texels: coefficient c of ShL1.project; in c0's alpha 1 for a valid probe, in cx's 1 for
+// one inside a wall (both 0: not captured yet).
 void main() {
     int c = int(texCoord.x * 4.0);
     vec3 sum = vec3(0.0);
@@ -31,5 +32,5 @@ void main() {
         }
     }
     float valid = backs == 0.0 || backs < MOST_BACKS * hits ? 1.0 : 0.0;
-    gl_FragColor = vec4(sum, c == 0 ? valid : 1.0);
+    gl_FragColor = vec4(sum, c == 0 ? valid : c == 1 ? 1.0 - valid : 1.0);
 }

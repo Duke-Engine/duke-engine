@@ -6,8 +6,9 @@ import com.jme3.texture.FrameBuffer;
 import java.util.List;
 
 /**
- * One volume of irradiance probes a {@link VolumeLighting} keeps: its lattice, its atlas, the size of its probes' cube
- * faces and which of them to capture next. Either fixed over a box (a room, a building) or a cascade of a clipmap,
+ * One volume of irradiance probes a {@link VolumeLighting} keeps: its lattice, its atlas (what the captures write), the
+ * atlas the picture reads (moved toward the first a step a frame), the size of its probes' cube faces and which of them to
+ * capture next. Either fixed over a box (a room, a building) or a cascade of a clipmap,
  * re-centred on the eye in whole cells.
  */
 public final class IrradianceVolume {
@@ -19,12 +20,17 @@ public final class IrradianceVolume {
     private final int faceSize;
     private final boolean follows;
     private final FrameBuffer atlas;
+    /** The shown atlas, last frame's and this frame's in turn. */
+    private final FrameBuffer[] shown = new FrameBuffer[2];
+    private int now;
     private final VolumeSchedule schedule;
 
     private IrradianceVolume(VolumeGrid grid, int faceSize, boolean follows) {
         this.faceSize = faceSize;
         this.follows = follows;
         atlas = VolumeCapture.atlasFor(grid);
+        shown[0] = VolumeCapture.atlasFor(grid);
+        shown[1] = VolumeCapture.atlasFor(grid);
         schedule = new VolumeSchedule(grid, faceSize == FINE_FACE ? VolumeSchedule.FINE_COST : 1);
     }
 
@@ -57,6 +63,25 @@ public final class IrradianceVolume {
         return atlas;
     }
 
+    /** The atlas the picture reads: {@link #atlas} as it has been shown, so that a capture never steps the light. */
+    FrameBuffer shown() {
+        return shown[now];
+    }
+
+    /** The shown atlas the next blend writes; made {@link #shown} by {@link #turn}. */
+    FrameBuffer next() {
+        return shown[1 - now];
+    }
+
+    void turn() {
+        now = 1 - now;
+    }
+
+    /** All three atlases: what a probe the clipmap moved onto is cleared in. */
+    List<FrameBuffer> atlases() {
+        return List.of(atlas, shown[0], shown[1]);
+    }
+
     int faceSize() {
         return faceSize;
     }
@@ -83,9 +108,11 @@ public final class IrradianceVolume {
         schedule.dirty(min, max);
     }
 
-    /** Gives back the atlas's GPU memory; the volume is not drawn again. */
+    /** Gives back the atlases' GPU memory; the volume is not drawn again. */
     void release() {
-        atlas.getColorTarget().getTexture().getImage().dispose();
-        atlas.dispose();
+        for (var buffer : atlases()) {
+            buffer.getColorTarget().getTexture().getImage().dispose();
+            buffer.dispose();
+        }
     }
 }

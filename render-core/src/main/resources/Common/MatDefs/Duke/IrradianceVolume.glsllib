@@ -1,6 +1,7 @@
 // The irradiance a volume of probes gives a surface: uz.dukeengine.render.VolumeGrid.corners and ShL1.irradiance, which
 // pin down this arithmetic in Java. The atlas is RGBA16F, nx * ny * 4 texels wide and nz high; a probe's four L1 SH
-// coefficients [c0, cx, cy, cz] (RGB) side by side, its validity in c0's alpha.
+// coefficients [c0, cx, cy, cz] (RGB) side by side; in c0's alpha the probe's weight (0 to 1: a probe fades in as it is
+// first shown), in cx's 1 for a probe inside a wall, which gives nothing.
 
 const float VOLUME_Y0 = 0.282095;
 const float VOLUME_Y1 = 0.488603;
@@ -16,8 +17,8 @@ ivec2 volumeTexel(vec3 cell, vec3 counts, vec3 first) {
     return ivec2(int(slot.x + counts.x * slot.y) * 4, int(slot.z));
 }
 
-// rgb the irradiance at `point` of a surface facing `normal` (unit), a 1 where a valid probe lit it; all 0 outside the
-// volume or with no valid probe about it, where the caller takes a coarser light.
+// rgb the irradiance at `point` of a surface facing `normal` (unit), a the share of its probes' weight they hold (below 1
+// while some fade in); all 0 outside the volume or with no probe about it shown, where the caller takes a coarser light.
 vec4 volumeIrradiance(sampler2D atlas, vec3 origin, float spacing, vec3 counts, vec3 first, vec3 point, vec3 normal) {
     vec3 biased = point + normal * (VOLUME_NORMAL_BIAS * spacing);
     vec3 at = (biased - origin) / spacing;
@@ -28,11 +29,12 @@ vec4 volumeIrradiance(sampler2D atlas, vec3 origin, float spacing, vec3 counts, 
     vec3 along = at - base;
     vec3 sum = vec3(0.0);
     float total = 0.0;
+    float whole = 0.0;
     for (int c = 0; c < 8; c++) {
         vec3 corner = vec3(float(c & 1), float((c >> 1) & 1), float((c >> 2) & 1));
         ivec2 texel = volumeTexel(base + corner, counts, first);
-        vec4 c0 = texelFetch(atlas, texel, 0);
-        if (c0.a < 0.5) {
+        vec4 cx = texelFetch(atlas, texel + ivec2(1, 0), 0);
+        if (cx.a > 0.5) {
             continue;
         }
         vec3 near3 = mix(1.0 - along, along, corner);
@@ -40,17 +42,19 @@ vec4 volumeIrradiance(sampler2D atlas, vec3 origin, float spacing, vec3 counts, 
         float length2 = dot(toProbe, toProbe);
         float facing = length2 < 1e-8 ? 1.0 : max(0.0, dot(toProbe * inversesqrt(length2), normal)) + VOLUME_WRAP;
         float weight = near3.x * near3.y * near3.z * facing;
+        whole += weight;
+        vec4 c0 = texelFetch(atlas, texel, 0);
+        weight *= c0.a;
         if (weight <= 0.0) {
             continue;
         }
-        vec3 cx = texelFetch(atlas, texel + ivec2(1, 0), 0).rgb;
         vec3 cy = texelFetch(atlas, texel + ivec2(2, 0), 0).rgb;
         vec3 cz = texelFetch(atlas, texel + ivec2(3, 0), 0).rgb;
-        vec3 e = VOLUME_A0 * VOLUME_Y0 * c0.rgb + VOLUME_A1 * VOLUME_Y1 * (cx * normal.x + cy * normal.y + cz * normal.z);
+        vec3 e = VOLUME_A0 * VOLUME_Y0 * c0.rgb + VOLUME_A1 * VOLUME_Y1 * (cx.rgb * normal.x + cy * normal.y + cz * normal.z);
         sum += max(e, vec3(0.0)) * weight;
         total += weight;
     }
-    return total > 0.0 ? vec4(sum / total, 1.0) : vec4(0.0);
+    return total > 0.0 ? vec4(sum / total, min(1.0, total / whole)) : vec4(0.0);
 }
 
 #ifdef GI_VOLUME
@@ -64,21 +68,26 @@ uniform sampler2D g_VolumeAtlas3;
 uniform vec4 g_VolumeGrid[4];
 uniform vec3 g_VolumeCounts[4];
 uniform vec3 g_VolumeFirst[4];
+// The box, in the volume's lattice cells, it lights fully, its light falling to nothing across a cell beyond: the whole
+// lattice for a fixed volume, a box round the eye for a clipmap's cascade, so that its fade never steps as it follows.
+uniform vec3 g_VolumeFadeLow[4];
+uniform vec3 g_VolumeFadeHigh[4];
 // False in a geometry's later passes, which add lights only.
 uniform bool g_VolumesLit;
 // The picture shows the volumes' diffuse light alone, as a white surface would have it.
 uniform bool g_VolumeShow;
 
-// How much of a point a volume takes: all of it inside, falling to nothing across its outermost cell.
-float volumeFade(vec4 grid, vec3 counts, vec3 point, vec3 normal) {
+// How much of a point a volume v takes: all of it inside its fade box, falling to nothing across the cell beyond.
+float volumeFade(int v, vec3 point, vec3 normal) {
+    vec4 grid = g_VolumeGrid[v];
     vec3 at = (point + normal * (VOLUME_NORMAL_BIAS * grid.w) - grid.xyz) / grid.w;
-    vec3 inside = min(at, counts - 1.0 - at);
+    vec3 inside = min(at - g_VolumeFadeLow[v], g_VolumeFadeHigh[v] - at) + 1.0;
     return clamp(min(min(inside.x, inside.y), inside.z), 0.0, 1.0);
 }
 
 // sum with volume v added: it takes its share of what the finer volumes before it left (sum.a), as probeWeights does.
 vec4 volumeAdd(vec4 sum, sampler2D atlas, int v, vec3 point, vec3 normal) {
-    float fade = volumeFade(g_VolumeGrid[v], g_VolumeCounts[v], point, normal);
+    float fade = volumeFade(v, point, normal);
     if (fade <= 0.0) {
         return sum;
     }

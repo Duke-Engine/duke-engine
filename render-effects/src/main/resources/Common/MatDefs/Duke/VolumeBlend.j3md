@@ -1,0 +1,17 @@
+// The volume's light as the picture shows it, moved a step a frame toward what was last captured: see
+// uz.dukeengine.render.VolumeLighting.
+MaterialDef Volume Blend {
+
+    MaterialParameters {
+        // The atlas the captures write, and the one shown last frame.
+        Texture2D Target
+        Texture2D Shown
+        // The share of the way to the target this frame goes.
+        Float Rate
+    }
+
+    Technique {
+        VertexShader   GLSL300 GLSL150 : Common/MatDefs/Post/Post.vert
+        FragmentShader GLSL300 GLSL150 : Common/MatDefs/Duke/VolumeBlend.frag
+    }
+}
