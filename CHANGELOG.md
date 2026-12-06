@@ -10,6 +10,18 @@ nothing saved: a developer's size from the command line. `window(width, height)`
 never chosen one; on a machine whose player had saved 3200x1800, romchi's `-Dshot.size=1280x720` shots and its playtest
 gate had silently run at 3200x1800.
 
+The lit opaque pass shades each pixel about once. `SceneBuffers` already drew the scene's depth before it; now it draws
+first what it places exactly as the lit pass does (a material with a `SceneBuffers` technique of its own, PBRLighting's
+and a game's, with the depth test on), lays that depth a hair behind (8 steps of a 24-bit depth) into the view's own
+buffer, and then draws the rest; the opaque bucket that follows is depth-tested against it, so a surface hidden behind
+another is no longer shaded first and painted over. Water and what the plain material draws (a cut-out it fills whole,
+a vertex a shader moves) stay out of the laid depth; the lit pass writes its own depth over it, so the effects read the
+depth they did. In romchi at 3200x1800 on an RTX 5060 the opaque bucket went from 8.3 to 4.9 ms in the night workshop:
+its frame from 17.8 to 14.3 ms (56 to 70 fps), the day workshop's from 15.8 to 13.2, the lobby's from 13.7 to 11.1; the
+playtest tour's picture measures stayed within run-to-run noise and its pictures are the same to the eye. A game whose
+own `SceneBuffers` technique moves vertices differently from its lit one must make them agree, or what it hides shows
+the clear colour.
+
 GTAO looks for the creases at half the width and height on a big screen. Its search reads the depth some forty times a
 pixel, up to a few hundred pixels off, and those reads stop hitting the card's cache as the picture grows: in romchi's
 workshop on an RTX 5060 it took 9.1 ms of a 24.3 ms frame at 3200x1800, against 1.1 ms at 1600x900. Now its trace and
