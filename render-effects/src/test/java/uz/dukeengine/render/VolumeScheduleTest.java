@@ -24,7 +24,7 @@ class VolumeScheduleTest {
         return out;
     }
 
-    /** Takes every queued probe off, the way frames would, and returns them. */
+    /** Takes every queued probe off, the way frames would, and returns them; those near {@code eye} are settled too. */
     private static List<int[]> drain(VolumeSchedule volume, Vector3f eye) {
         var out = new ArrayList<int[]>();
         while (volume.waiting() > 0) {
@@ -32,6 +32,10 @@ class VolumeScheduleTest {
             // Budget for all of them at the dearer cost: the queued come first in the list, the round after them.
             var taken = plan(volume, eye, 2 * before, 0);
             out.addAll(taken.subList(0, before));
+        }
+        // A frame takes a probe once at most: one frame for each capture left of the sweeps.
+        for (int sweep = 1; sweep < VolumeSchedule.SWEEPS; sweep++) {
+            plan(volume, eye, 2 * volume.grid().probes(), 0);
         }
         return out;
     }
@@ -73,6 +77,49 @@ class VolumeScheduleTest {
         var odd = VolumeSchedule.plan(List.of(fine, coarse), Vector3f.ZERO, VolumeSchedule.BUDGET, 1);
         assertTrue(odd.get(0).isEmpty());
         assertEquals(VolumeSchedule.ROUND, odd.get(1).size());
+    }
+
+    @Test
+    void theLightRoundTheEyeIsCapturedSweepsTimesAndAFarProbesOnce() {
+        var grid = VolumeGrid.fixed(new Vector3f(), 1f, 30, 1, 1);
+        var volume = new VolumeSchedule(grid, 1);
+        // At the far end from where the round starts, whose captures count too.
+        var eye = new Vector3f(29f, 0f, 0f);
+        assertEquals(30, plan(volume, eye, 30, 0).size(), "the first frame captures every probe once");
+        var near = new HashSet<String>();
+        for (int i = 29; 29 - i <= VolumeSchedule.SETTLE_REACH; i--) {
+            near.add(i + ",0,0");
+        }
+        for (int sweep = 1; sweep < VolumeSchedule.SWEEPS; sweep++) {
+            var taken = plan(volume, eye, 30, sweep);
+            // The queue first, the round's share after it.
+            assertEquals(near.size() + VolumeSchedule.ROUND, taken.size());
+            assertEquals(near, keys(taken.subList(0, near.size())), "sweep " + sweep);
+        }
+        assertEquals(VolumeSchedule.ROUND, plan(volume, eye, 30, 0).size(), "settled: the round alone");
+    }
+
+    @Test
+    void aNearProbesNextBounceComesBeforeAFarProbesFirstCapture() {
+        var volume = new VolumeSchedule(VolumeGrid.fixed(new Vector3f(), 1f, 30, 1, 1), 1);
+        var order = new ArrayList<String>();
+        for (int frame = 0; frame < 12; frame++) {
+            order.addAll(keys(plan(volume, new Vector3f(), 1, frame)));
+        }
+        // 0 to 6 once, then 0 again (due at 0 + a reach) before 7 (due at 7).
+        assertEquals("0,0,0", order.get(0));
+        assertTrue(order.indexOf("7,0,0") > order.lastIndexOf("0,0,0"), order.toString());
+    }
+
+    @Test
+    void aJumpOfTheLightQueuesEveryProbeAgain() {
+        var grid = VolumeGrid.fixed(new Vector3f(), 1f, 4, 3, 2);
+        var volume = new VolumeSchedule(grid, 1);
+        drain(volume, Vector3f.ZERO);
+        assertEquals(0, volume.waiting());
+        volume.relight();
+        assertEquals(grid.probes(), volume.waiting());
+        assertEquals(grid.probes(), keys(drain(volume, new Vector3f(50f, 0f, 0f))).size());
     }
 
     @Test

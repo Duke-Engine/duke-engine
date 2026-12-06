@@ -1,8 +1,10 @@
 package uz.dukeengine.render;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.jme3.math.ColorRGBA;
 import com.jme3.math.Vector3f;
 import org.junit.jupiter.api.Test;
 
@@ -34,5 +36,13 @@ class VolumeFadeTest {
                 assertTrue(bound[0] - 1f >= 0f && bound[1] + 1f <= bound[2] - 1f, "fade inside the lattice at x " + x);
             }
         }
+    }
+
+    @Test
+    void aSunsColourSetAtOnceIsAJumpAndADaysRunIsNot() {
+        var noon = new ColorRGBA(0.5f, 0.48f, 0.44f, 1f);
+        assertFalse(VolumeLighting.apart(noon, new ColorRGBA(0.501f, 0.479f, 0.439f, 1f)), "a frame of the day's run");
+        assertTrue(VolumeLighting.apart(noon, new ColorRGBA(0.68f, 0.44f, 0.28f, 1f)), "noon to evening at once");
+        assertFalse(VolumeLighting.apart(ColorRGBA.Black, new ColorRGBA(0.0004f, 0f, 0f, 1f)), "a night's nothing to nothing");
     }
 }

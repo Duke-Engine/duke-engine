@@ -1,9 +1,11 @@
 package uz.dukeengine.render;
 
 import com.jme3.asset.AssetManager;
+import com.jme3.light.AmbientLight;
 import com.jme3.light.IrradianceVolumes;
 import com.jme3.material.Material;
 import com.jme3.material.RenderState;
+import com.jme3.math.ColorRGBA;
 import com.jme3.math.FastMath;
 import com.jme3.math.Vector2f;
 import com.jme3.math.Vector3f;
@@ -59,6 +61,13 @@ public final class VolumeLighting implements SceneProcessor, IrradianceVolumes {
      * over some thirty frames, under what a held eye sees flicker.
      */
     static final float SETTLE_SECONDS = 0.5f;
+    /**
+     * The most the sun may turn in a frame, in cosine, and its colour or the sky's change, as a share of the brighter, for the
+     * volumes' light to be followed by the round: past it the light was set at once (an hour jumped to, a sleep), every probe
+     * is queued again and the light round the eye captured anew first. A day's run turns the sun some 0.002 degrees a frame.
+     */
+    static final float SUN_JUMP = FastMath.cos(0.5f * FastMath.DEG_TO_RAD);
+    static final float COLOUR_JUMP = 0.05f;
     /** The refresh's cost is logged once in this many frames. */
     private static final int LOG_EVERY = 600;
     private static final String[] ATLASES = {"g_VolumeAtlas0", "g_VolumeAtlas1", "g_VolumeAtlas2", "g_VolumeAtlas3"};
@@ -87,6 +96,10 @@ public final class VolumeLighting implements SceneProcessor, IrradianceVolumes {
     private ViewPort viewPort;
     private Camera camera;
     private int frame;
+    /** The light the probes were last captured under, as {@link #lightJumped} compares it; null before the first frame. */
+    private Vector3f sunWay;
+    private final ColorRGBA sunColour = new ColorRGBA();
+    private final ColorRGBA skyColour = new ColorRGBA();
     private int refreshed;
     private float refreshMillis;
 
@@ -186,6 +199,9 @@ public final class VolumeLighting implements SceneProcessor, IrradianceVolumes {
             return;
         }
         long start = System.nanoTime();
+        if (lightJumped()) {
+            volumes.forEach(volume -> volume.schedule().relight());
+        }
         for (var cascade : cascades) {
             var fresh = cascade.follow(eye);
             if (!fresh.isEmpty()) {
@@ -213,6 +229,33 @@ public final class VolumeLighting implements SceneProcessor, IrradianceVolumes {
         chooseRead(volumes, eye);
         camera = viewPort.getCamera();
         renderManager.setIrradianceVolumes(this);
+    }
+
+    /**
+     * Whether the sun ({@link VolumeCapture#sunOf}) or the root's ambient light changed by more since the last frame than a
+     * day's run moves them in one: what the probes hold is another hour's.
+     */
+    private boolean lightJumped() {
+        var sun = VolumeCapture.sunOf(scene);
+        var way = sun == null ? new Vector3f() : sun.getDirection().normalize();
+        var colour = sun == null ? ColorRGBA.Black : sun.getColor();
+        var sky = new ColorRGBA(0f, 0f, 0f, 1f);
+        for (var light : scene.getLocalLightList()) {
+            if (light instanceof AmbientLight ambient && ambient.isEnabled()) {
+                sky.addLocal(ambient.getColor());
+            }
+        }
+        boolean jumped = sunWay != null && (way.dot(sunWay) < SUN_JUMP || apart(colour, sunColour) || apart(sky, skyColour));
+        sunWay = way;
+        sunColour.set(colour);
+        skyColour.set(sky);
+        return jumped;
+    }
+
+    /** Whether a channel of {@code a} and {@code b} differs by more than {@link #COLOUR_JUMP} of the brighter's brightest. */
+    static boolean apart(ColorRGBA a, ColorRGBA b) {
+        float brightest = Math.max(0.01f, Math.max(Math.max(Math.max(a.r, a.g), a.b), Math.max(Math.max(b.r, b.g), b.b)));
+        return Math.max(Math.abs(a.r - b.r), Math.max(Math.abs(a.g - b.g), Math.abs(a.b - b.b))) > COLOUR_JUMP * brightest;
     }
 
     /** Moves each volume's shown light {@code rate} of the way to what its captures hold. */

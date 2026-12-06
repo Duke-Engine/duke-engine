@@ -16,6 +16,17 @@ To change: a game that builds `PictureSettings` with `new` adds the new `irradia
 `screenSpaceGi`; a game on `FULL` that gives no volumes and wants the screen-space bounce asks
 `withIrradianceVolume(false)`. The rooms of `Duke3D.sunless` are kept sunless in the volumes' capture too.
 
+The irradiance volumes come to the same light however the player got there. Their probes were captured once and then
+only by the round, which a volume still filling anywhere starves: light captured under another hour, or before the street
+stood, stayed for minutes, and a probe captured while its neighbours were empty kept one bounce where the room has
+several. Now the volumes are queued again whenever the sun or the ambient light is set at once (it turns or changes more
+in a frame than a day's run does: an hour jumped to, a sleep), and the probes within 6 m of the eye are captured four
+times after they are queued, the near ones all once before any again, so their bounce settles. A sunlit flat reached
+straight from the start and reached after six other places of a playtest tour was 11.6 apart in mean luma (128.1 and
+116.6 out of 255, the second also the old-view occlusion `Duke3D.viewJumped` now cuts), now 1.2; the stairwell's light
+no longer drifts as the eye turns (turn change 4.67 to 3.36). The frame's capture budget is the same; a room is settled
+in some 4 times the captures it filled in. Nothing to change.
+
 A game can say the view jumped: `Duke3D.viewJumped()`, called as it sets the eye down elsewhere at once (a teleport, a door
 to another place, a cut scene's cut), and `PictureChain.cut(viewPort)` under it. The frame that shows the new view keeps
 none of the picture's history of the old one: TAA's, GTAO's kept occlusion and SSGI's sum (which now drops its history on a
