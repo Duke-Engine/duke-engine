@@ -22,10 +22,10 @@ public enum Quality {
         return switch (this) {
             case LOW -> new PictureSettings(false, true, AntiAliasing.FXAA, full.exposure(), full.atmosphere(), false, false, 0,
                     full.occlusionRadius(), full.autoExposure(), full.fogDensity(), full.fogFalloff(), false, false, full.lens(), full.lut(),
-                    full.vignette(), true, false, false, full.water(), true, true, true);
+                    full.vignette(), true, false, false, full.water(), true, true, true, full.occlusionResolution());
             case MEDIUM -> new PictureSettings(true, true, AntiAliasing.FXAA, full.exposure(), full.atmosphere(), false, true, 2,
                     full.occlusionRadius(), full.autoExposure(), full.fogDensity(), full.fogFalloff(), false, false, full.lens(), full.lut(),
-                    full.vignette(), true, false, false, full.water(), true, true, true);
+                    full.vignette(), true, false, false, full.water(), true, true, true, full.occlusionResolution());
             case HIGH -> full.withScreenSpaceGi(false);
             case EPIC -> full.withScreenSpaceGi(false).withLocalShadows(8);
         };

@@ -11,6 +11,11 @@ MaterialDef Gtao Apply {
         Texture2D Albedo
         // Show the visibility alone, as grey.
         Boolean OnlyOcclusion
+        // Occlusion at half the size, gathered by each pixel's own depth and normal from SceneBuffers.
+        Boolean Half
+        Texture2D Depth
+        Texture2D Surface
+        Matrix4 ProjectionInverse
     }
 
     Technique {
@@ -24,6 +29,7 @@ MaterialDef Gtao Apply {
             BOUND_DRAW_BUFFER : BoundDrawBuffer
             RESOLVE_MS : NumSamples
             ONLY_OCCLUSION : OnlyOcclusion
+            HALF : Half
         }
     }
 }

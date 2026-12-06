@@ -39,7 +39,7 @@ public final class PictureChain {
             filters.add(new WaterFilter());
         }
         if (settings.ambientOcclusion()) {
-            filters.add(new GtaoFilter(settings.occlusionRadius()));
+            filters.add(new GtaoFilter(settings.occlusionRadius(), settings.occlusionResolution()));
         }
         // After the occlusion, whose darkening the bounce is not to be darkened by; before the reflections, which then reflect it.
         // Not with the volumes, which are the bounce then: a caller whose GPU cannot run them asks without them.

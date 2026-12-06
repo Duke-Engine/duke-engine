@@ -24,6 +24,9 @@ import java.util.logging.Logger;
  * takes the grain of each 5x5 patch back together over what is one surface, and darkens the colour by that, lighter
  * where the surface is, as the light bounces about in a crease.
  *
+ * <p>On a big screen ({@link OcclusionResolution}) the first two passes run at half the width and height, each of their pixels
+ * the one at the top left of its 2x2 block, and the third gathers its 5x5 from them by the pixel's own depth.
+ *
  * <p>Without scene buffers (a GPU that cannot draw them) the filter turns itself off.
  *
  * <p>shortcut: the picture is darkened whole, direct sun with the ambient, where the occlusion should take the ambient
@@ -35,6 +38,9 @@ public final class GtaoFilter extends Filter {
     private static final Logger LOG = Logger.getLogger(GtaoFilter.class.getName());
 
     private final float radius;
+    private final OcclusionResolution resolution;
+    /** The trace and its history at half the width and height ({@link OcclusionResolution#half}). */
+    private boolean half;
     private final Matrix4f inverse = new Matrix4f();
     private boolean onlyOcclusion;
     private ViewPort view;
@@ -47,8 +53,14 @@ public final class GtaoFilter extends Filter {
 
     /** @param radius how far in world units something can stand and still darken a crease */
     public GtaoFilter(float radius) {
+        this(radius, OcclusionResolution.AUTO);
+    }
+
+    /** @param radius as above; @param resolution at how many pixels the creases are looked for */
+    public GtaoFilter(float radius, OcclusionResolution resolution) {
         super("GTAO");
         this.radius = radius;
+        this.resolution = resolution;
     }
 
     /** Shows the visibility alone, as grey: for the bench to look at. */
@@ -78,8 +90,18 @@ public final class GtaoFilter extends Filter {
         occlusion.setTexture("Depth", buffers.get().depth());
         occlusion.setTexture("Surface", buffers.get().normalRoughness());
         occlusion.setFloat("Radius", radius);
+        half = resolution.half(w, h);
+        // Rounded up: the last column and row of an odd size have a pixel of their own.
+        int traceW = half ? (w + 1) / 2 : w;
+        int traceH = half ? (h + 1) / 2 : h;
+        if (half) {
+            occlusion.setBoolean("Half", true);
+            material.setBoolean("Half", true);
+            material.setTexture("Depth", buffers.get().depth());
+            material.setTexture("Surface", buffers.get().normalRoughness());
+        }
         trace = new Pass("GTAO");
-        trace.init(renderManager.getRenderer(), w, h, Format.RGBA16F, Format.Depth, 1, occlusion);
+        trace.init(renderManager.getRenderer(), traceW, traceH, Format.RGBA16F, Format.Depth, 1, occlusion);
         trace.getRenderedTexture().setMinFilter(Texture.MinFilter.NearestNoMipMaps);
         trace.getRenderedTexture().setMagFilter(Texture.MagFilter.Nearest);
         postRenderPasses.add(trace);
@@ -88,8 +110,11 @@ public final class GtaoFilter extends Filter {
             hold[i] = new Material(manager, "Common/MatDefs/Duke/GtaoHold.j3md");
             hold[i].setTexture("Raw", trace.getRenderedTexture());
             hold[i].setTexture("Velocity", buffers.get().velocity());
+            if (half) {
+                hold[i].setBoolean("Half", true);
+            }
             held[i] = new Pass("GTAO held " + i);
-            held[i].init(renderManager.getRenderer(), w, h, Format.RGBA16F, Format.Depth, 1, hold[i]);
+            held[i].init(renderManager.getRenderer(), traceW, traceH, Format.RGBA16F, Format.Depth, 1, hold[i]);
             // Read between its pixels, along the motion, by the next frame; the apply pass reads its own pixels.
             held[i].getRenderedTexture().setMinFilter(Texture.MinFilter.BilinearNoMipMaps);
             held[i].getRenderedTexture().setMagFilter(Texture.MagFilter.Bilinear);
@@ -114,8 +139,12 @@ public final class GtaoFilter extends Filter {
         var projection = view.getCamera().getProjectionMatrix();
         occlusion.setInt("Frame", TaaFilter.turn(processor));
         occlusion.setMatrix4("ProjectionInverse", projection.invert(inverse));
-        // Pixels a world unit makes at a distance of 1: the focal length of the picture.
-        occlusion.setFloat("Focal", projection.m11 * view.getCamera().getHeight() * 0.5f);
+        if (half) {
+            // The apply pass finds each pixel's own depth, to gather the half-size trace over its surface only.
+            material.setMatrix4("ProjectionInverse", inverse);
+        }
+        // Pixels a world unit makes at a distance of 1: the focal length of the picture, in the trace's own pixels.
+        occlusion.setFloat("Focal", projection.m11 * view.getCamera().getHeight() * (half ? 0.25f : 0.5f));
     }
 
     @Override

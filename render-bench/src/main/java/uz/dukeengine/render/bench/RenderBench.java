@@ -243,7 +243,8 @@ public final class RenderBench extends SimpleApplication {
                 lens(scene, left), left.stream().filter(word -> word.startsWith("lut-")).map(word -> "Common/Luts/" + word.substring(4) + ".png")
                         .findFirst().orElse(null), left.contains("vignette") ? VIGNETTE : 0f, full.clusteredLights() && !left.contains("no-clusters"),
                 full.screenSpaceGi() && !left.contains("no-ssgi"), volumes(scene, left, full), scene.equals("water") && !left.contains("no-water"),
-                full.autoInstancing() && !left.contains("no-instancing"), full.autoLod() && !left.contains("no-lod"), full.occlusionCulling() && !left.contains("no-occlusion"));
+                full.autoInstancing() && !left.contains("no-instancing"), full.autoLod() && !left.contains("no-lod"), full.occlusionCulling() && !left.contains("no-occlusion"),
+                full.occlusionResolution());
     }
 
     /**

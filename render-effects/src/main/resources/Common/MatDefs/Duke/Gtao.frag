@@ -39,17 +39,34 @@ float roomTo(vec2 p, vec2 d, vec2 size) {
 }
 
 void main() {
+#ifdef HALF
+    // Half the width and height (GtaoFilter): this pixel stands for the one at the top left of its 2x2 block of the depth's,
+    // and the search walks the depth in the same steps of two, as a picture of half the size would.
+    ivec2 full = textureSize(m_Depth, 0);
+    ivec2 home = min(ivec2(gl_FragCoord.xy) * 2, full - 1);
+    vec2 homeUv = (vec2(home) + 0.5) / vec2(full);
+    float depth = texelFetch(m_Depth, home, 0).r;
+    vec3 normal = texelFetch(m_Surface, home, 0).xyz;
+    #define HOME_UV homeUv
+#else
     float depth = texture2D(m_Depth, texCoord).r;
     vec3 normal = texture2D(m_Surface, texCoord).xyz;
+    #define HOME_UV texCoord
+#endif
     if (depth >= 1.0 || dot(normal, normal) < 0.5) {
         gl_FragColor = vec4(1.0, 0.0, 0.0, 1.0);
         return;
     }
     normal = normalize(normal);
-    vec3 at = viewAt(texCoord, depth);
+    vec3 at = viewAt(HOME_UV, depth);
     vec3 toEye = normalize(-at);
+#ifdef HALF
+    vec2 size = vec2((full + 1) / 2);
+    vec2 centre = floor(gl_FragCoord.xy) + 0.5;
+#else
     vec2 size = vec2(textureSize(m_Depth, 0));
     vec2 centre = texCoord * size;
+#endif
 
     float radiusPixels = m_Radius * m_Focal / -at.z;
     // The cap is in pixels at the middle of the picture: off its axis a pixel is less of the world (by the cosine of the
@@ -95,8 +112,14 @@ void main() {
                 if (any(lessThan(pixel, vec2(0.0))) || any(greaterThan(pixel, size))) {
                     continue;
                 }
+#ifdef HALF
+                ivec2 tap = min(ivec2(pixel) * 2, full - 1);
+                vec2 uv = (vec2(tap) + 0.5) / vec2(full);
+                float d = texelFetch(m_Depth, tap, 0).r;
+#else
                 vec2 uv = pixel / size;
                 float d = texture2D(m_Depth, uv).r;
+#endif
                 if (d >= 1.0) {
                     continue;
                 }

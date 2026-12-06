@@ -25,7 +25,13 @@ const float SAME_SURFACE = 0.03;
 void main() {
     ivec2 cell = ivec2(gl_FragCoord.xy);
     vec4 raw = texelFetch(m_Raw, cell, 0);
+#ifdef HALF
+    // The motion of the pixel this one stands for, the top left of its 2x2 block; texCoord is this pixel's own centre, where
+    // the history's pixels are too, so a still picture reads its history without blending its neighbours in.
+    vec2 before = texCoord - texelFetch(m_Velocity, min(cell * 2, textureSize(m_Velocity, 0) - 1), 0).rg;
+#else
     vec2 before = texCoord - texelFetch(m_Velocity, cell, 0).rg;
+#endif
     vec4 history = texture2D(m_History, before);
     // Fresh targets hold whatever was in memory, NaN too, which fails every comparison: none of it is trusted.
     bool trusted = m_Fresh < 0.5 && raw.g > 0.0 && history.g > 0.0 && history.r >= 0.0 && all(greaterThan(before, vec2(0.0))) && all(lessThan(before, vec2(1.0)))

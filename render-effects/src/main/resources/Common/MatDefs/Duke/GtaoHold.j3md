@@ -11,6 +11,8 @@ MaterialDef GtaoHold {
         Texture2D Velocity
         // 1 on the frame after a cut (TaaFilter.cut): the history is the old view's and none of it is kept.
         Float Fresh
+        // Raw and History at half the size of Velocity, each pixel the one at the top left of its 2x2 block.
+        Boolean Half
     }
 
     Technique {
@@ -22,6 +24,7 @@ MaterialDef GtaoHold {
 
         Defines {
             BOUND_DRAW_BUFFER : BoundDrawBuffer
+            HALF : Half
         }
     }
 }
