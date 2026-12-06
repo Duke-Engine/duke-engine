@@ -99,11 +99,16 @@ void main() {
     float turn = fract(52.9829189 * fract(dot(turned, vec2(0.06711056, 0.00583715))));
     float stepJitter = fract(52.9829189 * fract(dot(turned.yx + vec2(47.0, 17.0), vec2(0.06711056, 0.00583715))));
 
+    // The slices turn evenly round the view ray, not round the screen's axis: off the middle of the picture, directions even
+    // on the screen bunch the slices round the ray, and a bare wall lost a few per cent of its sky as it turned to the edge
+    // (the stairs' wall 4.6 luma over the gate's turn, 0.6 so). Each is marched on the screen along the line its plane makes.
+    vec3 right = normalize(cross(vec3(0.0, 1.0, 0.0), toEye));
+    vec3 up = cross(toEye, right);
     float visibility = 0.0;
     for (int slice = 0; slice < SLICES; slice++) {
         float phi = PI * (turn + float(slice)) / float(SLICES);
-        vec2 direction = vec2(cos(phi), sin(phi));
-        vec3 plane = vec3(direction, 0.0);
+        vec3 plane = cos(phi) * right + sin(phi) * up;
+        vec2 direction = normalize(plane.xy * -at.z + at.xy * plane.z);
         vec3 across = plane - dot(plane, toEye) * toEye;
         vec3 axis = normalize(cross(plane, toEye));
         vec3 inPlane = normal - axis * dot(normal, axis);
