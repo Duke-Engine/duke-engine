@@ -5,6 +5,26 @@ when it does, this page says exactly what to change and how.
 
 ## Unreleased
 
+The irradiance volumes settle in about a second where the player is set down, and to the same light whatever came
+before. A probe's light was settled by four captures within 6 m of the eye at 8 captures a frame, behind the town's
+thousands still waiting: the light went on moving for seconds after a jump (a playtest's corridor, its light still
+rising as the gate turned the eye, turn.light 8.0 when reached first, 3.9 after other places). Now `Duke3D.viewJumped`
+gives them up to 150 frames at 32 captures a frame, on the probes within the 6 m alone, while those have not had their
+four (a building's inside the game streams in a few frames after the jump is settled in them too); the shown light
+follows at 0.2 s in place of 0.5 meanwhile. On a jump home in romchi the picture was within 0.5 of its settled mean luma
+68 frames on, where it was still 1.4 off after 240; in the workshop at 3200x1800 by day the burst's 42 frames took
+14.1 ms (14.6 at most) against 13.3 to 13.7, at 64 captures a frame they would take 18 to 21. And the captures no longer
+take bounce from probes captured under another hour: when the sun or the sky is set at once, every probe of a volume's
+captures' atlas is marked so (the third coefficient's alpha), and is left out of the next captures' lookup, as one not
+yet captured, till it is captured again; what the picture shows keeps it meanwhile. The playtest tour's places reached
+first and after the others were 2.7, 5.1, 2.1 and 13.2 apart in turn-0 mean luma (flat, stairs, lobby, corridor), now
+0.3, 0.0, 0.1 and 0.2; the corridor's turn.light 3.9 is 2.4. The stairs' turn.light went from 4.0 to 4.6, over its
+4.5: GTAO's occlusion of the wall by the rail changes as the eye turns (1.7 with `-Dpicture.ao=false`), on a light now
+settled. The round of probes already captured keeps a quarter of the budget, on the four volumes the picture reads,
+while others wait for their first capture: before, any probe waiting anywhere left it none, and a room near the player
+could keep an old hour's light for minutes. Nothing to change; a game whose geometry changes at once round the player
+(romchi's street, built as its door first opens) queues the volumes there again with `GiVolume.dirty`.
+
 `Duke3D.windowExactly(width, height)`: a window that size whatever the player last chose, not filling the screen, and
 nothing saved: a developer's size from the command line. `window(width, height)` stays the size for somebody who has
 never chosen one; on a machine whose player had saved 3200x1800, romchi's `-Dshot.size=1280x720` shots and its playtest
