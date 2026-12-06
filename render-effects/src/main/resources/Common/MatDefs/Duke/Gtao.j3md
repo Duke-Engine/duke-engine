@@ -12,7 +12,7 @@ MaterialDef Gtao {
         // How far a crease is darkened by what stands near it, in world units, and the pixels a unit makes at a distance of 1.
         Float Radius
         Float Focal
-        // A half-size trace: each of its pixels is the one at the top left of a 2x2 block of the depth's (GtaoFilter).
+        // A half-size trace: each of its pixels is the nearest of a 2x2 block of the depth's (GtaoFilter).
         Boolean Half
     }
 

@@ -26,9 +26,12 @@ void main() {
     ivec2 cell = ivec2(gl_FragCoord.xy);
     vec4 raw = texelFetch(m_Raw, cell, 0);
 #ifdef HALF
-    // The motion of the pixel this one stands for, the top left of its 2x2 block; texCoord is this pixel's own centre, where
-    // the history's pixels are too, so a still picture reads its history without blending its neighbours in.
-    vec2 before = texCoord - texelFetch(m_Velocity, min(cell * 2, textureSize(m_Velocity, 0) - 1), 0).rg;
+    // The motion of the pixel this one stands for, the one of its 2x2 block the trace wrote in alpha; texCoord is this
+    // pixel's own centre, where the history's pixels are too, so a still picture reads its history without blending its
+    // neighbours in.
+    int which = int(raw.a + 0.5);
+    ivec2 home = min(cell * 2 + ivec2(which & 1, which >> 1), textureSize(m_Velocity, 0) - 1);
+    vec2 before = texCoord - texelFetch(m_Velocity, home, 0).rg;
 #else
     vec2 before = texCoord - texelFetch(m_Velocity, cell, 0).rg;
 #endif

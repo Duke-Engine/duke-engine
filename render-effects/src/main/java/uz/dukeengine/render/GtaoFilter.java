@@ -25,7 +25,7 @@ import java.util.logging.Logger;
  * where the surface is, as the light bounces about in a crease.
  *
  * <p>On a big screen ({@link OcclusionResolution}) the first two passes run at half the width and height, each of their pixels
- * the one at the top left of its 2x2 block, and the third gathers its 5x5 from them by the pixel's own depth.
+ * the nearest of its 2x2 block, and the third gathers its 5x5 from them by the pixel's own depth.
  *
  * <p>Without scene buffers (a GPU that cannot draw them) the filter turns itself off.
  *

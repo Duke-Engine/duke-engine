@@ -40,12 +40,25 @@ float roomTo(vec2 p, vec2 d, vec2 size) {
 
 void main() {
 #ifdef HALF
-    // Half the width and height (GtaoFilter): this pixel stands for the one at the top left of its 2x2 block of the depth's,
-    // and the search walks the depth in the same steps of two, as a picture of half the size would.
+    // Half the width and height (GtaoFilter): this pixel stands for the nearest of its 2x2 block of the depth's, which one
+    // written in alpha for GtaoHold. The nearest: a blade of grass a pixel wide, in front of the ground, is traced wherever
+    // it crosses a block; standing for the top left pixel, it was traced only in every other column and the rest of it took
+    // the ground's light, which came and went as the view turned.
     ivec2 full = textureSize(m_Depth, 0);
-    ivec2 home = min(ivec2(gl_FragCoord.xy) * 2, full - 1);
-    vec2 homeUv = (vec2(home) + 0.5) / vec2(full);
+    ivec2 block = ivec2(gl_FragCoord.xy) * 2;
+    ivec2 home = min(block, full - 1);
     float depth = texelFetch(m_Depth, home, 0).r;
+    float which = 0.0;
+    for (int i = 1; i < 4; i++) {
+        ivec2 other = min(block + ivec2(i & 1, i >> 1), full - 1);
+        float d = texelFetch(m_Depth, other, 0).r;
+        if (d < depth) {
+            depth = d;
+            home = other;
+            which = float(i);
+        }
+    }
+    vec2 homeUv = (vec2(home) + 0.5) / vec2(full);
     vec3 normal = texelFetch(m_Surface, home, 0).xyz;
     #define HOME_UV homeUv
     // The cap and the fade are in the screen's pixels, as at full size: the same reach, a crease as dark as it was.
@@ -116,7 +129,10 @@ void main() {
                     continue;
                 }
 #ifdef HALF
-                ivec2 tap = min(ivec2(pixel) * 2, full - 1);
+                // The depth's own pixel under the step, odd ones too: read only at even ones, a blade of grass a pixel
+                // wide was there for every search in one frame and for none in the next as it crossed a column.
+                vec2 offset = side == 0 ? direction * min(along, room.x) : -direction * min(along, room.y);
+                ivec2 tap = clamp(ivec2(floor(vec2(home) + 0.5 + offset * 2.0)), ivec2(0), full - 1);
                 vec2 uv = (vec2(tap) + 0.5) / vec2(full);
                 float d = texelFetch(m_Depth, tap, 0).r;
 #else
@@ -150,5 +166,9 @@ void main() {
     visibility = mix(1.0, visibility, smoothstep(FADE_FROM, FADE_TO, radiusPixels * SCREEN_PIXELS));
     // How much of the search the screen holds, by the nearest edge: GtaoHold keeps the last frames' visibility where it is little.
     vec2 edge = min(centre, size - centre);
+#ifdef HALF
+    gl_FragColor = vec4(visibility, -at.z, clamp(min(edge.x, edge.y) / pixels, 0.0, 1.0), which);
+#else
     gl_FragColor = vec4(visibility, -at.z, clamp(min(edge.x, edge.y) / pixels, 0.0, 1.0), 1.0);
+#endif
 }
