@@ -8,13 +8,18 @@ when it does, this page says exactly what to change and how.
 GTAO looks for the creases at half the width and height on a big screen. Its search reads the depth some forty times a
 pixel, up to a few hundred pixels off, and those reads stop hitting the card's cache as the picture grows: in romchi's
 workshop on an RTX 5060 it took 9.1 ms of a 24.3 ms frame at 3200x1800, against 1.1 ms at 1600x900. Now its trace and
-kept history run at half size there, each of their pixels the top left one of a 2x2 block and the search walking the
-depth in steps of two with its reach capped and faded in the screen's pixels as before, and the apply pass gathers its
-5x5 from them by each pixel's own depth: 1.6 ms. (Capped in the trace's own pixels, the reach doubled and the saw's view
-came out 2.2 darker in mean luma; now it is within 0.4.) `PictureSettings` has a new component, `occlusionResolution` (`OcclusionResolution.AUTO`, `FULL`
-or `HALF`; `withOcclusionResolution`), `AUTO` in `FULL` and every `Quality` step: half where that leaves at least 1280x720
-pixels (2560x1440 and up), every pixel below, where the shaders are the ones they were. To change: a game that builds
-`PictureSettings` with `new` adds `OcclusionResolution.AUTO` as the last argument.
+kept history run at half size there, each of their pixels the nearest of its 2x2 block (a blade of grass a pixel wide
+is traced wherever it stands) and the search reading the depth's own pixel under each step, its reach capped and faded
+in the screen's pixels as before; the apply pass gathers its 5x5 from them by each pixel's own depth: 1.55 ms. Capped in
+the trace's own pixels the reach had doubled and the saw's view came out 2.2 darker in mean luma; now it is within 0.4.
+`PictureSettings` has a new component, `occlusionResolution` (`OcclusionResolution.AUTO`, `FULL` or `HALF`;
+`withOcclusionResolution`), `AUTO` in `FULL` and every `Quality` step: half where that leaves at least 1280x720 pixels
+(2560x1440 and up), every pixel below, where the shaders are the ones they were. With romchi's outline made cheaper too,
+its frame at 3200x1800 went from 24.3 to 15.8 ms in the workshop (41 to 63 fps), 23.1 to 13.7 in the lobby and 19.7 to
+12.2 on the street; the playtest tour's picture measures stayed within run-to-run noise, but for the forest's turn.light
+(2.4 to 4.5): the grass's grain of occlusion that kept a patch of ground out of that measure is gone, and the patch, now
+measured, swings 4.7 where it swung 16. To change: a game that builds `PictureSettings` with `new` adds
+`OcclusionResolution.AUTO` as the last argument.
 
 Irradiance volumes: the bounce of light that does not depend on where the camera looks. A game gives boxes
 (`Duke3D.giVolume(min, max, spacing)`, a handle with `dirty(min, max)` for a moved machine and `remove()`) and may turn on a
