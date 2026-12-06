@@ -19,8 +19,8 @@ const float PI = 3.14159265;
 const float HALF_PI = 1.57079633;
 // A radius wider than this share of the picture's height (192 pixels at 1800 lines) is not walked to its end: far samples
 // are cache misses for hardly any darkness. A share, not pixels: 192 pixels at 1080 lines reached 1.7 times as far in the
-// world, a wall in the lobby took a crease's darkness 0.3 m off that it does not at 1800 and lost it as the crease turned
-// out of view (the gate's turn.light 7.4 at 1920x1080, 2.3 at 3200x1800).
+// world, so a crease's halo was 1.7 times as wide on the screen as at 1800 lines, and a fast turn that took the crease out
+// of view changed enough of the picture at once to pop (romchi's stairs).
 const float MOST_SHARE = 192.0 / 1800.0;
 // A radius of less than this many pixels sees nothing a pixel does not; the occlusion fades out up to it.
 const float FADE_FROM = 1.5;

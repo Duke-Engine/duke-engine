@@ -5,6 +5,19 @@ when it does, this page says exactly what to change and how.
 
 ## Unreleased
 
+GTAO holds a crease's darkness near the screen's edge on screens below 2560x1440 too, and searches as far in the world
+at every size. Its hold trusted a history whose kept share was NaN (what a fresh target held, spread over the whole picture
+by the bilinear read along the motion, and kept for ever by a mix with a share of 1): on the full-size path not one pixel
+was ever held, and a wall's light rose as the far side of its crease turned out of view. Now a history with a NaN in any
+channel is not trusted, and a pixel not trusted takes this frame's values outright. And the search's cap, 192 pixels,
+is that share of the picture's height at 1800 lines: at 1080 lines 192 pixels reached 1.7 times as far in the world as
+at 1800, a crease's halo was 1.7 times as wide on the screen, and a quick turn that took the crease out of view popped.
+In romchi's playtest gate at 1920x1080 the lobby's turn.light went from 7.4 to 2.4 (the hold alone: 3.5; the cap alone:
+5.3) and the stairs' pops from 2 or 3 to 0 (the hold alone: 3; the cap alone: 0); the lobby's and the stairs' frames,
+run alone, took 0.7 ms less (the shorter search). At 3200x1800 the measures and times are within run-to-run noise. On a
+screen taller than 1800 lines the search reaches further in pixels than before (230 at 2160 lines, 115 of its own at half
+size). Nothing to change.
+
 The irradiance volumes settle in about a second where the player is set down, and to the same light whatever came
 before. A probe's light was settled by four captures within 6 m of the eye at 8 captures a frame, behind the town's
 thousands still waiting: the light went on moving for seconds after a jump (a playtest's corridor, its light still
