@@ -1,6 +1,8 @@
 #import "Common/ShaderLib/GLSLCompat.glsllib"
 #import "Common/ShaderLib/Lighting.glsllib"
 #import "Common/MatDefs/Duke/VolumeCapture.glsllib"
+// The bounce comes from the probes captured under the light there is now only.
+#define VOLUME_SKIP_STALE
 #import "Common/MatDefs/Duke/IrradianceVolume.glsllib"
 
 const int BATCH = 8;
