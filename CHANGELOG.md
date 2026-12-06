@@ -23,16 +23,18 @@ several. Now the volumes are queued again whenever the sun or the ambient light 
 in a frame than a day's run does: an hour jumped to, a sleep), and the probes within 6 m of the eye are captured four
 times after they are queued, the near ones all once before any again, so their bounce settles. A sunlit flat reached
 straight from the start and reached after six other places of a playtest tour was 11.6 apart in mean luma (128.1 and
-116.6 out of 255, the second also the old-view occlusion `Duke3D.viewJumped` now cuts), now 1.2; the stairwell's light
-no longer drifts as the eye turns (turn change 4.67 to 3.36). The frame's capture budget is the same; a room is settled
-in some 4 times the captures it filled in. Nothing to change.
+116.6 out of 255, part of it the old view's history `Duke3D.viewJumped` now cuts), now 1.2. Still short: a stairwell,
+whose view reaches past the 6 m, comes up 6 apart by the way it was reached (7 before). The frame's capture budget is the
+same; a room is settled in some 4 times the captures it filled in, so its light still moves for a few seconds after a
+jump (the tour's turn change up by 0.1 to 0.3 where the hour is set on arrival). Nothing to change.
 
 A game can say the view jumped: `Duke3D.viewJumped()`, called as it sets the eye down elsewhere at once (a teleport, a door
 to another place, a cut scene's cut), and `PictureChain.cut(viewPort)` under it. The frame that shows the new view keeps
 none of the picture's history of the old one: TAA's, GTAO's kept occlusion and SSGI's sum (which now drops its history on a
-TAA cut as GTAO's does), and the scene buffers' motion is worked out as if the camera had stood there. Without it, a
-surface of the new view whose depth happened to match the old view's took the old occlusion and held it: in a playtest
-tour that sets the eye down from place to place, a whole room stayed some 5% darker for seconds. The irradiance volumes,
+TAA cut as GTAO's does), and the scene buffers' motion is worked out as if the camera had stood there. Without it, in a
+playtest tour that sets the eye down from place to place, a sunlit flat's walls came up 5 to 10% darker than when it was
+the first place, for the whole visit, and its light changed by 6.2 as the eye turned (3.2 with the cut; the lobby's 5.1,
+now 2.4). Which history held the old view so long was not pinned down. The irradiance volumes,
 the world's light and not the view's, are kept. Nothing to change; nothing is spent on a frame without a jump.
 
 `PictureSettings.withAmbientOcclusion(boolean)`, beside the other switches: GTAO on or off without building the record
