@@ -36,11 +36,14 @@ void main() {
     vec2 before = texCoord - texelFetch(m_Velocity, cell, 0).rg;
 #endif
     vec4 history = texture2D(m_History, before);
-    // Fresh targets hold whatever was in memory, NaN too, which fails every comparison: none of it is trusted.
-    bool trusted = m_Fresh < 0.5 && raw.g > 0.0 && history.g > 0.0 && history.r >= 0.0 && all(greaterThan(before, vec2(0.0))) && all(lessThan(before, vec2(1.0)))
-            && abs(history.g - raw.g) < SAME_SURFACE * raw.g;
+    // Fresh targets hold whatever was in memory, NaN too, which fails every comparison: none of it is trusted, in any channel.
+    // A NaN in the kept share alone (b) left the visibility trusted but never held, and the bilinear read spread it over the
+    // whole picture: at 1920x1080 nothing was held at all, and a wall's crease brightened as its far side left the view.
+    bool trusted = m_Fresh < 0.5 && raw.g > 0.0 && history.g > 0.0 && all(greaterThanEqual(history, vec4(0.0)))
+            && all(greaterThan(before, vec2(0.0))) && all(lessThan(before, vec2(1.0))) && abs(history.g - raw.g) < SAME_SURFACE * raw.g;
     bool holding = trusted && raw.b < history.b && (raw.b < history.a || raw.b < history.b - SETTLED);
     float onScreen = raw.b;
-    float share = holding ? NONE : trusted ? mix(NONE, WHOLE, onScreen * onScreen * onScreen * onScreen) : 1.0;
-    gl_FragColor = vec4(mix(history.r, raw.r, share), raw.g, mix(history.b, raw.b, share), raw.b);
+    float share = holding ? NONE : mix(NONE, WHOLE, onScreen * onScreen * onScreen * onScreen);
+    // Not trusted: this frame's alone, not mixed with a share of 1, which keeps a NaN of the history.
+    gl_FragColor = trusted ? vec4(mix(history.r, raw.r, share), raw.g, mix(history.b, raw.b, share), raw.b) : raw.rgbb;
 }
