@@ -9,8 +9,9 @@ GTAO looks for the creases at half the width and height on a big screen. Its sea
 pixel, up to a few hundred pixels off, and those reads stop hitting the card's cache as the picture grows: in romchi's
 workshop on an RTX 5060 it took 9.1 ms of a 24.3 ms frame at 3200x1800, against 1.1 ms at 1600x900. Now its trace and
 kept history run at half size there, each of their pixels the top left one of a 2x2 block and the search walking the
-depth in steps of two (the 1600x900 picture's own occlusion), and the apply pass gathers its 5x5 from them by each
-pixel's own depth: 1.6 ms. `PictureSettings` has a new component, `occlusionResolution` (`OcclusionResolution.AUTO`, `FULL`
+depth in steps of two with its reach capped and faded in the screen's pixels as before, and the apply pass gathers its
+5x5 from them by each pixel's own depth: 1.6 ms. (Capped in the trace's own pixels, the reach doubled and the saw's view
+came out 2.2 darker in mean luma; now it is within 0.4.) `PictureSettings` has a new component, `occlusionResolution` (`OcclusionResolution.AUTO`, `FULL`
 or `HALF`; `withOcclusionResolution`), `AUTO` in `FULL` and every `Quality` step: half where that leaves at least 1280x720
 pixels (2560x1440 and up), every pixel below, where the shaders are the ones they were. To change: a game that builds
 `PictureSettings` with `new` adds `OcclusionResolution.AUTO` as the last argument.

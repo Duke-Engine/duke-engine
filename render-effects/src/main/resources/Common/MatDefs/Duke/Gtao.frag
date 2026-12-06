@@ -48,10 +48,13 @@ void main() {
     float depth = texelFetch(m_Depth, home, 0).r;
     vec3 normal = texelFetch(m_Surface, home, 0).xyz;
     #define HOME_UV homeUv
+    // The cap and the fade are in the screen's pixels, as at full size: the same reach, a crease as dark as it was.
+    #define SCREEN_PIXELS 2.0
 #else
     float depth = texture2D(m_Depth, texCoord).r;
     vec3 normal = texture2D(m_Surface, texCoord).xyz;
     #define HOME_UV texCoord
+    #define SCREEN_PIXELS 1.0
 #endif
     if (depth >= 1.0 || dot(normal, normal) < 0.5) {
         gl_FragColor = vec4(1.0, 0.0, 0.0, 1.0);
@@ -71,7 +74,7 @@ void main() {
     float radiusPixels = m_Radius * m_Focal / -at.z;
     // The cap is in pixels at the middle of the picture: off its axis a pixel is less of the world (by the cosine of the
     // angle off it), and a cap of the same pixels took less of the radius there, a crease paling as it turned to the edge.
-    float pixels = min(radiusPixels, MOST_PIXELS * length(at) / -at.z);
+    float pixels = min(radiusPixels, MOST_PIXELS / SCREEN_PIXELS * length(at) / -at.z);
     float falloffMul = -1.0 / (m_Radius * FALLOFF);
     float falloffAdd = 1.0 / FALLOFF;
 
@@ -144,7 +147,7 @@ void main() {
         visibility += planeLength * (arc0 + arc1);
     }
     visibility = clamp(visibility / float(SLICES), 0.0, 1.0);
-    visibility = mix(1.0, visibility, smoothstep(FADE_FROM, FADE_TO, radiusPixels));
+    visibility = mix(1.0, visibility, smoothstep(FADE_FROM, FADE_TO, radiusPixels * SCREEN_PIXELS));
     // How much of the search the screen holds, by the nearest edge: GtaoHold keeps the last frames' visibility where it is little.
     vec2 edge = min(centre, size - centre);
     gl_FragColor = vec4(visibility, -at.z, clamp(min(edge.x, edge.y) / pixels, 0.0, 1.0), 1.0);
