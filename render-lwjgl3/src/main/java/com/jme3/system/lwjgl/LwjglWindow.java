@@ -536,12 +536,40 @@ public abstract class LwjglWindow extends LwjglContext implements Runnable {
         }
     }
 
+    /**
+     * On Linux, NVIDIA's OpenGL threaded optimizations off, unless the environment already says. Left to the driver
+     * (driver 620, an RTX 5060), a game played half a minute or more never ended once its window was gone: the driver's
+     * exit handler waited in pthread_join for a thread already gone, and when a signal woke it, aborted on a double free.
+     * Set before GLFW loads the driver, which reads it once; the frame times are the same with it.
+     */
+    static void driverThreadsOff() {
+        if (Platform.get() != Platform.LINUX) {
+            return;
+        }
+        try (var arena = java.lang.foreign.Arena.ofConfined()) {
+            var linker = java.lang.foreign.Linker.nativeLinker();
+            var setenv = linker.downcallHandle(linker.defaultLookup().find("setenv").orElseThrow(),
+                    java.lang.foreign.FunctionDescriptor.of(java.lang.foreign.ValueLayout.JAVA_INT,
+                            java.lang.foreign.ValueLayout.ADDRESS, java.lang.foreign.ValueLayout.ADDRESS,
+                            java.lang.foreign.ValueLayout.JAVA_INT));
+            // overwrite 0: a value the player set stays
+            int failed = (int) setenv.invokeExact(arena.allocateFrom("__GL_THREADED_OPTIMIZATIONS"),
+                    arena.allocateFrom("0"), 0);
+            if (failed != 0) {
+                LOGGER.warning("__GL_THREADED_OPTIMIZATIONS not set");
+            }
+        } catch (Throwable e) {
+            LOGGER.log(Level.WARNING, "__GL_THREADED_OPTIMIZATIONS not set", e);
+        }
+    }
+
     @Override
     public void create(boolean waitFor) {
         if (created.get()) {
             LOGGER.warning("create() called when display is already created!");
             return;
         }
+        driverThreadsOff();
 
         if (Platform.get() == Platform.MACOSX) {
             // NOTE: this is required for Mac OS X!

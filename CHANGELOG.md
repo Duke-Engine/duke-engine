@@ -5,6 +5,14 @@ when it does, this page says exactly what to change and how.
 
 ## Unreleased
 
+A game on NVIDIA's Linux driver ends when its window closes. Played half a minute or more, it did not: the JVM was gone
+but the process stayed, for ever, in the driver's exit handler (libGLX_nvidia, in pthread_join on a thread already
+gone), and once a signal woke it (a `jstack`) it aborted on a double free, exit 134. Romchi on driver 620.73 hung so 10
+times in 10 quits after 30 s; the driver's threaded optimizations off, it ended in 0.2 to 0.4 s with 0 five times in
+five, with the driver's worker thread gone and its frame times unchanged (cabinet shot at 1920x1080, 6.5 ms either way).
+`LwjglWindow` now sets `__GL_THREADED_OPTIMIZATIONS=0` before GLFW loads the driver, on Linux, unless the environment
+already names a value. Nothing to change.
+
 GTAO holds a crease's darkness near the screen's edge on screens below 2560x1440 too, and searches as far in the world
 at every size. Its hold trusted a history whose kept share was NaN (what a fresh target held, spread over the whole picture
 by the bilinear read along the motion, and kept for ever by a mix with a share of 1): on the full-size path not one pixel
