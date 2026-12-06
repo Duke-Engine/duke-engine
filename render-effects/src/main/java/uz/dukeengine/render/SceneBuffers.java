@@ -50,6 +50,8 @@ public final class SceneBuffers implements SceneProcessor {
     private final Material plain;
     private final Material far;
     private final Picture farQuad = new Picture("scene buffers far");
+    private final Material laying;
+    private final Picture layingQuad = new Picture("scene buffers depth");
     private final PoseMemory poses = new PoseMemory();
     private final Matrix4f previousViewProjection = new Matrix4f();
     private final Matrix4f unjittered = new Matrix4f();
@@ -81,6 +83,11 @@ public final class SceneBuffers implements SceneProcessor {
         farQuad.setWidth(1f);
         farQuad.setHeight(1f);
         farQuad.setMaterial(far);
+        laying = new Material(assets, "Common/MatDefs/Duke/SceneBuffers.j3md");
+        laying.selectTechnique("Depth", renderManager);
+        layingQuad.setWidth(1f);
+        layingQuad.setHeight(1f);
+        layingQuad.setMaterial(laying);
     }
 
     /**
@@ -195,12 +202,16 @@ public final class SceneBuffers implements SceneProcessor {
         renderManager.setForcedTechnique(TECHNIQUE);
         renderManager.setForcedMaterial(plain);
         var filter = renderManager.getRenderFilter();
-        renderManager.setRenderFilter(this::prepare);
         // What moved is drawn alone, with the motion of its own: an instance tells only the camera's.
         var instancing = renderManager.getGeometryBatcher() instanceof AutoInstancing found ? found : null;
         if (instancing != null) {
             instancing.apart(this::moved);
         }
+        // First what is drawn here where the picture draws it, whose depth then goes into the picture's own; then the rest.
+        renderManager.setRenderFilter(geometry -> placedAlike(geometry) && prepare(geometry));
+        queue.renderQueue(RenderQueue.Bucket.Opaque, renderManager, camera, false);
+        layDepth();
+        renderManager.setRenderFilter(geometry -> !placedAlike(geometry) && prepare(geometry));
         queue.renderQueue(RenderQueue.Bucket.Opaque, renderManager, camera, false);
         if (instancing != null) {
             instancing.apart(null);
@@ -219,6 +230,40 @@ public final class SceneBuffers implements SceneProcessor {
         lastUnjittered.set(unjittered);
         poses.endFrame();
         renderer.setFrameBuffer(view.getOutputFrameBuffer());
+    }
+
+    /**
+     * Whether the picture's own pass puts each pixel of the geometry where this pass does: a material with a technique of
+     * its own here (PBRLighting's, a game's that moves its vertices as its lit technique does) and the depth test on.
+     * What {@link #plain} draws is not: it fills in what an alpha discard cuts out, and moves no vertex a shader would.
+     */
+    static boolean placedAlike(Geometry geometry) {
+        var surface = geometry.getMaterial();
+        return surface.getAdditionalRenderState().isDepthTest() && surface.getMaterialDef().getTechniqueDefs(TECHNIQUE) != null;
+    }
+
+    /**
+     * The depth drawn so far laid into the view's own buffer, a hair behind (SceneBuffersDepth.frag), before the opaque
+     * bucket is drawn lit there: with the depth test, each pixel is then shaded once, by what is in front, instead of by
+     * everything that stands on it in the order drawn. The lit pass writes its own depth over it, so the depth the effects
+     * read is as it was. Nothing where the view's buffer is not this size or is multisampled.
+     */
+    private void layDepth() {
+        var out = view.getOutputFrameBuffer();
+        if (out == null || out.getWidth() != buffer.getWidth() || out.getHeight() != buffer.getHeight() || out.getSamples() > 1
+                || out.getDepthTarget() == null) {
+            return;
+        }
+        renderManager.setForcedMaterial(null);
+        renderManager.setForcedTechnique(null);
+        renderManager.setRenderFilter(null);
+        renderer.setFrameBuffer(out);
+        laying.setTexture("Depth", depth);
+        layingQuad.updateGeometricState();
+        renderManager.renderGeometry(layingQuad);
+        renderer.setFrameBuffer(buffer);
+        renderManager.setForcedTechnique(TECHNIQUE);
+        renderManager.setForcedMaterial(plain);
     }
 
     /** Whether the geometry is not where it was last frame. */

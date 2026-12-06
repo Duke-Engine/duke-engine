@@ -1,5 +1,6 @@
 // What SceneBuffers draws a material with that has no SceneBuffers technique of its own: its shape, bones and all, and
-// nothing of its surface. The Far technique fills what no geometry covers with the camera's motion alone.
+// nothing of its surface. The Far technique fills what no geometry covers with the camera's motion alone; the Depth one
+// lays the depth drawn so far into the picture's own depth buffer, for the lit pass to shade only what is in front.
 MaterialDef Scene Buffers {
 
     MaterialParameters {
@@ -14,6 +15,7 @@ MaterialDef Scene Buffers {
         Int NumberOfTargetsBuffers
         Boolean UseInstancing
         Matrix4 Reprojection
+        Texture2D Depth
         // VolumeCapture's copy of a material it draws plain: its colour and map, its metal, its glow, what of it is cut out,
         // and whether vertex colours tint it.
         Color BaseColor
@@ -57,5 +59,17 @@ MaterialDef Scene Buffers {
     Technique Far {
         VertexShader   GLSL300 GLSL150 GLSL110: Common/MatDefs/Duke/SceneBuffersFar.vert
         FragmentShader GLSL300 GLSL150 GLSL110: Common/MatDefs/Duke/SceneBuffersFar.frag
+    }
+
+    Technique Depth {
+        VertexShader   GLSL300 GLSL150 GLSL110: Common/MatDefs/Duke/SceneBuffersFar.vert
+        FragmentShader GLSL300 GLSL150 GLSL110: Common/MatDefs/Duke/SceneBuffersDepth.frag
+
+        RenderState {
+            DepthTest On
+            DepthWrite On
+            DepthFunc Always
+            ColorWrite Off
+        }
     }
 }

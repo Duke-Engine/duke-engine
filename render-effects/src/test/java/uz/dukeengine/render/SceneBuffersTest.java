@@ -150,4 +150,23 @@ class SceneBuffersTest {
         assertEquals("EMISSIVE", technique.getShaderParamDefine("Emissive"));
         assertEquals("EMISSIVEMAP", technique.getShaderParamDefine("EmissiveMap"));
     }
+
+    @Test
+    void onlyWhatIsDrawnHereAsThePictureDrawsItLaysItsDepthForThePicture() {
+        var lit = box("Common/MatDefs/Light/PBRLighting.j3md");
+        assertTrue(SceneBuffers.placedAlike(lit));
+        // Drawn here by the plain material: a cut-out would stand whole, a vertex a shader moves would stay put.
+        assertFalse(SceneBuffers.placedAlike(box("Common/MatDefs/Misc/Unshaded.j3md")));
+        lit.getMaterial().getAdditionalRenderState().setDepthTest(false);
+        assertFalse(SceneBuffers.placedAlike(lit));
+    }
+
+    @Test
+    void theDepthTechniqueWritesDepthWhateverIsThereAndNoColour() {
+        var def = (com.jme3.material.MaterialDef) ASSETS.loadAsset("Common/MatDefs/Duke/SceneBuffers.j3md");
+        var state = def.getTechniqueDefs("Depth").get(0).getRenderState();
+        assertEquals(RenderState.TestFunction.Always, state.getDepthFunc());
+        assertTrue(state.isDepthWrite());
+        assertFalse(state.isColorWrite());
+    }
 }
