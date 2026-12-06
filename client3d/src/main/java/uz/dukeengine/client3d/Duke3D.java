@@ -37,6 +37,8 @@ public final class Duke3D {
     /** The game's own window size, 0 where it names none: see {@link #window}. */
     private int width;
     private int height;
+    /** The size held over the player's own: see {@link #windowExactly}. */
+    private boolean exact;
     private Painter painter;
     private CanvasInput input;
     private java.util.function.IntConsumer loading;
@@ -81,6 +83,17 @@ public final class Duke3D {
     public Duke3D window(int width, int height) {
         this.width = width;
         this.height = height;
+        this.exact = false;
+        return this;
+    }
+
+    /**
+     * A window this size, whatever the player last chose, and not filling the screen: a developer's size from the command
+     * line, for frames timed and taken at a size that does not depend on the machine. Nothing is saved.
+     */
+    public Duke3D windowExactly(int width, int height) {
+        window(width, height);
+        this.exact = width > 0 && height > 0;
         return this;
     }
 
@@ -239,9 +252,9 @@ public final class Duke3D {
         }
         var settings = new AppSettings(true);
         settings.setTitle(game.getTitle());
-        settings.setResolution(chosen.number("width", width > 0 ? width : 1280),
-                chosen.number("height", height > 0 ? height : 720));
-        settings.setFullscreen(chosen.flag("fullscreen", false));
+        settings.setResolution(exact ? width : chosen.number("width", width > 0 ? width : 1280),
+                exact ? height : chosen.number("height", height > 0 ? height : 720));
+        settings.setFullscreen(!exact && chosen.flag("fullscreen", false));
         settings.setSamples(chosen.number("samples", 0));
         // -Dduke.vsync=false: frames as fast as they draw, for a developer timing them.
         settings.setVSync(!"false".equals(System.getProperty("duke.vsync")));

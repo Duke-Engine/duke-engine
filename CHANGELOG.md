@@ -5,6 +5,11 @@ when it does, this page says exactly what to change and how.
 
 ## Unreleased
 
+`Duke3D.windowExactly(width, height)`: a window that size whatever the player last chose, not filling the screen, and
+nothing saved: a developer's size from the command line. `window(width, height)` stays the size for somebody who has
+never chosen one; on a machine whose player had saved 3200x1800, romchi's `-Dshot.size=1280x720` shots and its playtest
+gate had silently run at 3200x1800.
+
 GTAO looks for the creases at half the width and height on a big screen. Its search reads the depth some forty times a
 pixel, up to a few hundred pixels off, and those reads stop hitting the card's cache as the picture grows: in romchi's
 workshop on an RTX 5060 it took 9.1 ms of a 24.3 ms frame at 3200x1800, against 1.1 ms at 1600x900. Now its trace and
