@@ -40,6 +40,12 @@ final class VolumeSchedule {
     static final int SWEEPS = 4;
     /** How near the eye, in metres, a probe takes its {@link #SWEEPS}: the room round the player and the rooms beside it. */
     static final float SETTLE_REACH = 6f;
+    /**
+     * What a frame may spend for a short while after the view jumped, till the light round the new eye has {@link #settled},
+     * on the probes within {@link #SETTLE_REACH} alone. Measured in the workshop at 3200x1800 by day: frames of 14.1 ms
+     * (14.6 at most) for 42 frames, against 13.3 to 13.7; at 64 a frame, 18 to 21 ms.
+     */
+    static final int BURST = 32;
 
     /** A probe waiting in a volume's queue, and how soon it comes: its distance from the eye, put back a reach for each capture it has had. */
     record Queued(VolumeSchedule volume, int[] probe, float distance) {
@@ -106,18 +112,31 @@ final class VolumeSchedule {
     /**
      * The probes to capture this frame, a list for each of {@code volumes} in their order: queued probes first, nearest
      * {@code eye} whichever volume they are in, those near it again till settled; then what is left of {@code budget},
-     * {@link #ROUND} at most, on a round of all probes, the volume that starts it turning with {@code turn} so that each gets
-     * the remainder in turn.
+     * {@link #ROUND} at most, on a round of the probes already captured of the volumes the picture reads (the
+     * {@link VolumeLighting#MOST_READ} nearest), the volume that starts it turning with {@code turn} so that each gets the
+     * remainder in turn. The round's share is kept from the queue while it has probes to refresh: a town's thousands of
+     * probes waiting far off for their first capture do not keep the light the player sees from following the sun.
      */
     static List<List<int[]>> plan(List<VolumeSchedule> volumes, Vector3f eye, int budget, int turn) {
+        return plan(volumes, eye, budget, turn, false);
+    }
+
+    /** {@link #plan}, with {@code near} only the probes within {@link #SETTLE_REACH} of {@code eye} queued: a jump's burst. */
+    static List<List<int[]>> plan(List<VolumeSchedule> volumes, Vector3f eye, int budget, int turn, boolean near) {
         var picked = new ArrayList<List<int[]>>();
+        var read = new ArrayList<>(volumes);
+        read.sort(Comparator.comparingDouble((VolumeSchedule v) -> VolumeLighting.distance(v.grid, eye))
+                .thenComparingDouble(v -> v.grid.spacing()));
+        read.subList(Math.min(read.size(), VolumeLighting.MOST_READ), read.size()).clear();
+        // A quarter of the budget, ROUND of the standing one.
+        int share = read.stream().anyMatch(v -> v.waiting < v.taken.length) ? Math.min(ROUND, budget / 4) : 0;
         var nearest = new ArrayList<Queued>();
         for (var volume : volumes) {
             picked.add(new ArrayList<>());
-            nearest.addAll(volume.nearest(eye, budget / volume.cost));
+            nearest.addAll(volume.nearest(eye, (budget - share) / volume.cost, near));
         }
         nearest.sort(Comparator.comparingDouble(Queued::distance));
-        int left = budget;
+        int left = budget - share;
         for (var queued : nearest) {
             var volume = queued.volume();
             if (volume.cost <= left) {
@@ -127,31 +146,40 @@ final class VolumeSchedule {
                 picked.get(volumes.indexOf(volume)).add(probe);
             }
         }
-        left = Math.min(left, ROUND);
-        for (int n = 0; n < volumes.size(); n++) {
-            int at = Math.floorMod(turn + n, volumes.size());
-            var volume = volumes.get(at);
+        left = Math.min(left + share, ROUND);
+        for (int n = 0; n < read.size(); n++) {
+            var volume = read.get(Math.floorMod(turn + n, read.size()));
             var round = volume.round(left / volume.cost);
             left -= round.size() * volume.cost;
-            picked.get(at).addAll(round);
+            picked.get(volumes.indexOf(volume)).addAll(round);
         }
         return picked;
     }
 
-    /**
-     * Up to {@code most} queued probes soonest due, soonest first, left in the queue: any never captured since queued, and
-     * those within {@link #SETTLE_REACH} of {@code eye} short of their {@link #SWEEPS}, each put back a reach for each capture.
-     */
-    private List<Queued> nearest(Vector3f eye, int most) {
-        var found = new ArrayList<Queued>(most + 1);
-        if (most <= 0) {
-            return found;
+    /** Whether every probe within {@link #SETTLE_REACH} of {@code eye} has had its {@link #SWEEPS} since it was queued. */
+    static boolean settled(List<VolumeSchedule> volumes, Vector3f eye) {
+        for (var volume : volumes) {
+            var box = volume.reach(eye);
+            if (box == null) {
+                continue;
+            }
+            for (int k = box[0][2]; k <= box[1][2]; k++) {
+                for (int j = box[0][1]; j <= box[1][1]; j++) {
+                    for (int i = box[0][0]; i <= box[1][0]; i++) {
+                        if (volume.taken[volume.slot(i, j, k)] < SWEEPS
+                                && volume.grid.probe(i, j, k).distance(eye) <= SETTLE_REACH) {
+                            return false;
+                        }
+                    }
+                }
+            }
         }
+        return true;
+    }
+
+    /** The cells within {@link #SETTLE_REACH} of {@code eye} along each axis, lowest and highest; null with none. */
+    private int[][] reach(Vector3f eye) {
         int[] counts = grid.counts();
-        if (waiting > 0) {
-            offer(found, most, eye, 0, 0, 0, counts[0] - 1, counts[1] - 1, counts[2] - 1, true);
-        }
-        // The settling captures: only the cells within reach of the eye are looked at.
         var origin = grid.origin();
         float spacing = grid.spacing();
         int[] low = new int[3];
@@ -161,15 +189,39 @@ final class VolumeSchedule {
             low[a] = Math.max(0, (int) FastMath.floor((e[a] - SETTLE_REACH) / spacing));
             high[a] = Math.min(counts[a] - 1, (int) FastMath.ceil((e[a] + SETTLE_REACH) / spacing));
             if (low[a] > high[a]) {
-                return found;
+                return null;
             }
         }
-        offer(found, most, eye, low[0], low[1], low[2], high[0], high[1], high[2], false);
+        return new int[][] {low, high};
+    }
+
+    /**
+     * Up to {@code most} queued probes soonest due, soonest first, left in the queue: any never captured since queued, and
+     * those within {@link #SETTLE_REACH} of {@code eye} short of their {@link #SWEEPS}, each put back a reach for each capture.
+     */
+    private List<Queued> nearest(Vector3f eye, int most, boolean near) {
+        var found = new ArrayList<Queued>(most + 1);
+        if (most <= 0) {
+            return found;
+        }
+        int[] counts = grid.counts();
+        var box = reach(eye);
+        if (waiting > 0 && !near) {
+            offer(found, most, eye, 0, 0, 0, counts[0] - 1, counts[1] - 1, counts[2] - 1, true, Float.MAX_VALUE);
+        }
+        // The settling captures (with near, the first ones too): only the cells within reach of the eye are looked at.
+        if (box != null) {
+            if (waiting > 0 && near) {
+                offer(found, most, eye, box[0][0], box[0][1], box[0][2], box[1][0], box[1][1], box[1][2], true, SETTLE_REACH);
+            }
+            offer(found, most, eye, box[0][0], box[0][1], box[0][2], box[1][0], box[1][1], box[1][2], false, SETTLE_REACH);
+        }
         return found;
     }
 
     /** Puts into {@code found}, kept sorted and {@code most} long, the probes of the box due: never captured, or settling. */
-    private void offer(List<Queued> found, int most, Vector3f eye, int i0, int j0, int k0, int i1, int j1, int k1, boolean first) {
+    private void offer(List<Queued> found, int most, Vector3f eye, int i0, int j0, int k0, int i1, int j1, int k1, boolean first,
+            float within) {
         var origin = grid.origin();
         float spacing = grid.spacing();
         for (int k = k0; k <= k1; k++) {
@@ -183,7 +235,7 @@ final class VolumeSchedule {
                     float dy = origin.y + j * spacing - eye.y;
                     float dz = origin.z + k * spacing - eye.z;
                     float distance = (float) Math.sqrt(dx * dx + dy * dy + dz * dz);
-                    if (!first && distance > SETTLE_REACH) {
+                    if (distance > within) {
                         continue;
                     }
                     float due = distance + had * SETTLE_REACH;
@@ -203,18 +255,22 @@ final class VolumeSchedule {
         }
     }
 
-    /** The next {@code most} probes of the round, from where it stopped. */
+    /** The next {@code most} probes of the round, from where it stopped, past those waiting for their first capture. */
     private List<int[]> round(int most) {
         var out = new ArrayList<int[]>();
         int n = grid.probes();
         int[] counts = grid.counts();
-        for (int taken = 0; taken < Math.min(most, n); taken++) {
+        for (int looked = 0; looked < n && out.size() < most; looked++) {
             int index = cursor;
             cursor = (cursor + 1) % n;
             int i = index % counts[0];
             int j = index / counts[0] % counts[1];
             int k = index / (counts[0] * counts[1]);
-            captured(slot(i, j, k));
+            int slot = slot(i, j, k);
+            if (taken[slot] == 0) {
+                continue;
+            }
+            captured(slot);
             out.add(new int[] {i, j, k});
         }
         return out;

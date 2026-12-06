@@ -68,6 +68,16 @@ public final class VolumeLighting implements SceneProcessor, IrradianceVolumes {
      */
     static final float SUN_JUMP = FastMath.cos(0.5f * FastMath.DEG_TO_RAD);
     static final float COLOUR_JUMP = 0.05f;
+    /**
+     * How many frames after a jump the captures may take {@link VolumeSchedule#BURST} while the light round the eye has not
+     * settled: measured, a flat's 900-odd probes within reach took 116 at a burst of 32.
+     */
+    static final int BURST_FRAMES = 150;
+    /**
+     * {@link #SETTLE_SECONDS} while the captures burst: what is shown keeps closer to what they settle at, the light having
+     * just jumped anyway. Measured on a jump home: within 0.5 luma of the settled picture 69 frames on, 89 at half a second.
+     */
+    static final float BURST_SETTLE_SECONDS = 0.2f;
     /** The refresh's cost is logged once in this many frames. */
     private static final int LOG_EVERY = 600;
     private static final String[] ATLASES = {"g_VolumeAtlas0", "g_VolumeAtlas1", "g_VolumeAtlas2", "g_VolumeAtlas3"};
@@ -102,6 +112,8 @@ public final class VolumeLighting implements SceneProcessor, IrradianceVolumes {
     private final ColorRGBA skyColour = new ColorRGBA();
     private int refreshed;
     private float refreshMillis;
+    /** Frames left of the burst of captures after a jump of the view: see {@link #jumped}. */
+    private int burst;
 
     /** Lights what {@code scene} holds, capturing it as {@code PBRLighting} and its lights draw it. */
     public VolumeLighting(AssetManager assets, Node scene) {
@@ -150,6 +162,15 @@ public final class VolumeLighting implements SceneProcessor, IrradianceVolumes {
     public VolumeLighting showLightOnly() {
         showLightOnly = true;
         return this;
+    }
+
+    /**
+     * The view was set down elsewhere at once (a teleport, a door to another place): the light round the new eye is captured
+     * at {@link VolumeSchedule#BURST} a frame till it has settled, {@link #BURST_FRAMES} at most, so that it does not go on
+     * moving for seconds after the player arrives.
+     */
+    public void jumped() {
+        burst = BURST_FRAMES;
     }
 
     /** How long the last frame took to plan and give the commands of its captures, on the CPU. */
@@ -210,7 +231,10 @@ public final class VolumeLighting implements SceneProcessor, IrradianceVolumes {
                 }
             }
         }
-        var plan = VolumeSchedule.plan(volumes.stream().map(IrradianceVolume::schedule).toList(), eye, VolumeSchedule.BUDGET, frame);
+        var schedules = volumes.stream().map(IrradianceVolume::schedule).toList();
+        int budget = budget(schedules, eye);
+        boolean bursting = budget > VolumeSchedule.BUDGET;
+        var plan = VolumeSchedule.plan(schedules, eye, budget, frame, bursting);
         refreshed = 0;
         for (int v = 0; v < volumes.size(); v++) {
             var probes = plan.get(v);
@@ -220,7 +244,7 @@ public final class VolumeLighting implements SceneProcessor, IrradianceVolumes {
                 refreshed += probes.size();
             }
         }
-        show(volumes, 1f - FastMath.exp(-tpf / SETTLE_SECONDS));
+        show(volumes, 1f - FastMath.exp(-tpf / (bursting ? BURST_SETTLE_SECONDS : SETTLE_SECONDS)));
         refreshMillis = (System.nanoTime() - start) / 1e6f;
         if (++frame % LOG_EVERY == 0 && LOG.isLoggable(Level.FINE)) {
             LOG.fine(String.format("%d probes refreshed in %.3f ms (CPU), %d volumes, %d probes waiting", refreshed,
@@ -229,6 +253,19 @@ public final class VolumeLighting implements SceneProcessor, IrradianceVolumes {
         chooseRead(volumes, eye);
         camera = viewPort.getCamera();
         renderManager.setIrradianceVolumes(this);
+    }
+
+    /**
+     * This frame's capture budget: {@link VolumeSchedule#BURST} in the {@link #BURST_FRAMES} after {@link #jumped} while the
+     * light round {@code eye} has not {@link VolumeSchedule#settled}; a volume the game adds as the player arrives (a
+     * building's inside streamed in) is settled in it too.
+     */
+    int budget(List<VolumeSchedule> schedules, Vector3f eye) {
+        if (burst == 0) {
+            return VolumeSchedule.BUDGET;
+        }
+        burst--;
+        return VolumeSchedule.settled(schedules, eye) ? VolumeSchedule.BUDGET : VolumeSchedule.BURST;
     }
 
     /**
@@ -317,7 +354,7 @@ public final class VolumeLighting implements SceneProcessor, IrradianceVolumes {
     }
 
     /** How far {@code eye} is from the box the lattice spans: 0 within it. */
-    private static float distance(VolumeGrid grid, Vector3f eye) {
+    static float distance(VolumeGrid grid, Vector3f eye) {
         var low = grid.origin();
         var high = grid.probe(grid.counts()[0] - 1, grid.counts()[1] - 1, grid.counts()[2] - 1);
         float dx = Math.max(0f, Math.max(low.x - eye.x, eye.x - high.x));

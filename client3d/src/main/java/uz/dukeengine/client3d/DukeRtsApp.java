@@ -876,6 +876,9 @@ final class DukeRtsApp extends SimpleApplication {
     /** The view's histories cut: see {@link Duke3D#viewJumped}. */
     void viewJumped() {
         uz.dukeengine.render.PictureChain.cut(viewPort);
+        if (physicalLook != null && physicalLook.volumes() != null) {
+            physicalLook.volumes().jumped();
+        }
     }
 
     void relightRoomProbes() {
