@@ -17,8 +17,11 @@ const int SLICES = 4;
 const int STEPS = 5;
 const float PI = 3.14159265;
 const float HALF_PI = 1.57079633;
-// A radius wider than this many pixels is not walked to its end: far samples are cache misses for hardly any darkness.
-const float MOST_PIXELS = 192.0;
+// A radius wider than this share of the picture's height (192 pixels at 1800 lines) is not walked to its end: far samples
+// are cache misses for hardly any darkness. A share, not pixels: 192 pixels at 1080 lines reached 1.7 times as far in the
+// world, a wall in the lobby took a crease's darkness 0.3 m off that it does not at 1800 and lost it as the crease turned
+// out of view (the gate's turn.light 7.4 at 1920x1080, 2.3 at 3200x1800).
+const float MOST_SHARE = 192.0 / 1800.0;
 // A radius of less than this many pixels sees nothing a pixel does not; the occlusion fades out up to it.
 const float FADE_FROM = 1.5;
 const float FADE_TO = 4.0;
@@ -61,7 +64,7 @@ void main() {
     vec2 homeUv = (vec2(home) + 0.5) / vec2(full);
     vec3 normal = texelFetch(m_Surface, home, 0).xyz;
     #define HOME_UV homeUv
-    // The cap and the fade are in the screen's pixels, as at full size: the same reach, a crease as dark as it was.
+    // The cap and the fade are reckoned in the screen's pixels, as at full size: the same reach, a crease as dark as it was.
     #define SCREEN_PIXELS 2.0
 #else
     float depth = texture2D(m_Depth, texCoord).r;
@@ -85,9 +88,9 @@ void main() {
 #endif
 
     float radiusPixels = m_Radius * m_Focal / -at.z;
-    // The cap is in pixels at the middle of the picture: off its axis a pixel is less of the world (by the cosine of the
+    // The cap holds at the middle of the picture: off its axis a pixel is less of the world (by the cosine of the
     // angle off it), and a cap of the same pixels took less of the radius there, a crease paling as it turned to the edge.
-    float pixels = min(radiusPixels, MOST_PIXELS / SCREEN_PIXELS * length(at) / -at.z);
+    float pixels = min(radiusPixels, MOST_SHARE * float(textureSize(m_Depth, 0).y) / SCREEN_PIXELS * length(at) / -at.z);
     float falloffMul = -1.0 / (m_Radius * FALLOFF);
     float falloffAdd = 1.0 / FALLOFF;
 
