@@ -19,11 +19,20 @@ captures' atlas is marked so (the third coefficient's alpha), and is left out of
 yet captured, till it is captured again; what the picture shows keeps it meanwhile. The playtest tour's places reached
 first and after the others were 2.7, 5.1, 2.1 and 13.2 apart in turn-0 mean luma (flat, stairs, lobby, corridor), now
 0.3, 0.0, 0.1 and 0.2; the corridor's turn.light 3.9 is 2.4. The stairs' turn.light went from 4.0 to 4.6, over its
-4.5: GTAO's occlusion of the wall by the rail changes as the eye turns (1.7 with `-Dpicture.ao=false`), on a light now
-settled. The round of probes already captured keeps a quarter of the budget, on the four volumes the picture reads,
+4.5: the light there had still been rising through the gate's turn, and that had hidden a fault of GTAO's (next
+paragraph). The round of probes already captured keeps a quarter of the budget, on the four volumes the picture reads,
 while others wait for their first capture: before, any probe waiting anywhere left it none, and a room near the player
-could keep an old hour's light for minutes. Nothing to change; a game whose geometry changes at once round the player
-(romchi's street, built as its door first opens) queues the volumes there again with `GiVolume.dirty`.
+could keep an old hour's light for minutes; those captures take 0.15 to 0.2 ms more of the card's frame in the town
+(VolumeLighting, 0.6 to 0.78 ms in romchi's lobby). Nothing to change; a game whose geometry changes at once round the
+player (romchi's street, built as its door first opens) queues the volumes there again with `GiVolume.dirty`.
+
+GTAO turns its slices evenly round the view ray, as its integral asks, not evenly on the screen: off the middle of the
+picture, directions even on the screen bunched the slices round the ray, and a bare wall lost from 2 to 7% of its sky
+as the eye turned it to the edge, light moving with the view where nothing did. In romchi's playtest gate turn.light
+went from 4.6 to 0.6 on the stairs, 2.4 to 1.2 in the corridor, 3.8 to 1.4 by the street wall and 2.2 to 1.2 in the
+workshop at night; the forest's went from 3.7 to 4.4, on ground beside a tuft of grass that sways in the wind (2.1
+with no occlusion at all), whose halo the slices now sample differently. Fading what stands near the end of the search
+brought the forest to 3.3 to 3.6 but lightened the rooms' creases by 6 luma, and was left out. The cost is the same.
 
 `Duke3D.windowExactly(width, height)`: a window that size whatever the player last chose, not filling the screen, and
 nothing saved: a developer's size from the command line. `window(width, height)` stays the size for somebody who has
