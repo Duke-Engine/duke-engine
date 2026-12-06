@@ -1,7 +1,8 @@
 // The irradiance a volume of probes gives a surface: uz.dukeengine.render.VolumeGrid.corners and ShL1.irradiance, which
 // pin down this arithmetic in Java. The atlas is RGBA16F, nx * ny * 4 texels wide and nz high; a probe's four L1 SH
 // coefficients [c0, cx, cy, cz] (RGB) side by side; in c0's alpha the probe's weight (0 to 1: a probe fades in as it is
-// first shown), in cx's 1 for a probe inside a wall, which gives nothing.
+// first shown), in cx's 1 for a probe inside a wall, which gives nothing, in cy's 0 for one captured under another light
+// (the sun's hour set at once; only the captures' own atlas, which the next captures read, has those).
 
 const float VOLUME_Y0 = 0.282095;
 const float VOLUME_Y1 = 0.488603;
@@ -53,9 +54,14 @@ vec4 volumeIrradiance(sampler2D atlas, vec3 origin, float spacing, vec3 counts, 
         if (weight <= 0.0) {
             continue;
         }
-        vec3 cy = texelFetch(atlas, texel + ivec2(2, 0), 0).rgb;
+        vec4 cy = texelFetch(atlas, texel + ivec2(2, 0), 0);
+        // Its alpha 0: captured under another light, left out as one not captured (only a capture atlas has that).
+        weight *= cy.a;
+        if (weight <= 0.0) {
+            continue;
+        }
         vec3 cz = texelFetch(atlas, texel + ivec2(3, 0), 0).rgb;
-        vec3 e = VOLUME_A0 * VOLUME_Y0 * c0.rgb + VOLUME_A1 * VOLUME_Y1 * (cx.rgb * normal.x + cy * normal.y + cz * normal.z);
+        vec3 e = VOLUME_A0 * VOLUME_Y0 * c0.rgb + VOLUME_A1 * VOLUME_Y1 * (cx.rgb * normal.x + cy.rgb * normal.y + cz * normal.z);
         sum += max(e, vec3(0.0)) * weight;
         total += weight;
     }

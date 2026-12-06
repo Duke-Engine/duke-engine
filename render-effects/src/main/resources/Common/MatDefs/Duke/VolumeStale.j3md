@@ -1,0 +1,9 @@
+// Every probe of a volume's capture atlas marked captured under another light, its coefficients kept: see
+// uz.dukeengine.render.VolumeLighting. Drawn with the atlas's alpha multiplied by what this gives.
+MaterialDef Volume Stale {
+
+    Technique {
+        VertexShader   GLSL300 GLSL150 : Common/MatDefs/Post/Post.vert
+        FragmentShader GLSL300 GLSL150 : Common/MatDefs/Duke/VolumeStale.frag
+    }
+}

@@ -97,6 +97,7 @@ public final class VolumeLighting implements SceneProcessor, IrradianceVolumes {
     private final List<IrradianceVolume> released = new ArrayList<>();
     private Material blend;
     private final Picture blendQuad = new Picture("volume blend");
+    private final Picture staleQuad = new Picture("volume stale");
     private List<Vector3f[]> sunless = List.of();
     private boolean outdoors;
     private boolean showLightOnly;
@@ -194,6 +195,14 @@ public final class VolumeLighting implements SceneProcessor, IrradianceVolumes {
         blendQuad.setHeight(1f);
         blendQuad.setMaterial(blend);
         blendQuad.updateGeometricState();
+        var stale = new Material(assets, "Common/MatDefs/Duke/VolumeStale.j3md");
+        stale.getAdditionalRenderState().setDepthTest(false);
+        stale.getAdditionalRenderState().setDepthWrite(false);
+        stale.getAdditionalRenderState().setBlendMode(RenderState.BlendMode.Modulate);
+        staleQuad.setWidth(1f);
+        staleQuad.setHeight(1f);
+        staleQuad.setMaterial(stale);
+        staleQuad.updateGeometricState();
     }
 
     @Override
@@ -222,6 +231,7 @@ public final class VolumeLighting implements SceneProcessor, IrradianceVolumes {
         long start = System.nanoTime();
         if (lightJumped()) {
             volumes.forEach(volume -> volume.schedule().relight());
+            stale(volumes);
         }
         for (var cascade : cascades) {
             var fresh = cascade.follow(eye);
@@ -293,6 +303,30 @@ public final class VolumeLighting implements SceneProcessor, IrradianceVolumes {
     static boolean apart(ColorRGBA a, ColorRGBA b) {
         float brightest = Math.max(0.01f, Math.max(Math.max(Math.max(a.r, a.g), a.b), Math.max(Math.max(b.r, b.g), b.b)));
         return Math.max(Math.abs(a.r - b.r), Math.max(Math.abs(a.g - b.g), Math.abs(a.b - b.b))) > COLOUR_JUMP * brightest;
+    }
+
+    /**
+     * Marks every probe of {@code volumes} captured under another light in the captures' atlas: the next captures take no
+     * bounce from it, as from a probe not captured yet, so that the light they settle at is the same whatever hour the
+     * volume held before. What the picture shows keeps it till each is captured again.
+     */
+    private void stale(List<IrradianceVolume> volumes) {
+        var renderer = renderManager.getRenderer();
+        var previousBuffer = renderer.getCurrentFrameBuffer();
+        var previousCamera = renderManager.getCurrentCamera();
+        for (var volume : volumes) {
+            var atlas = volume.atlas();
+            renderer.setFrameBuffer(atlas);
+            renderer.setViewPort(0, 0, atlas.getWidth(), atlas.getHeight());
+            renderer.setClipRect(0, 0, atlas.getWidth(), atlas.getHeight());
+            renderManager.renderGeometry(staleQuad);
+        }
+        renderer.setFrameBuffer(previousBuffer);
+        if (previousCamera != null) {
+            renderManager.setCamera(previousCamera, false);
+        } else {
+            renderer.clearClipRect();
+        }
     }
 
     /** Moves each volume's shown light {@code rate} of the way to what its captures hold. */
