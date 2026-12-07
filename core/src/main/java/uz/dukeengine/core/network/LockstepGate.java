@@ -133,6 +133,7 @@ public final class LockstepGate {
     private final List<Command> pending = new ArrayList<>();
     private final List<IntConsumer> leftListeners = new ArrayList<>();
     private final List<Runnable> lostConnectionListeners = new ArrayList<>();
+    private final List<Runnable> closedListeners = new ArrayList<>();
     private final List<Consumer<Desync>> desyncListeners = new ArrayList<>();
     private final List<Integer> lostLinks = new ArrayList<>(); // filled during pump, on the game thread
     private final List<java.util.function.BiConsumer<Integer, Integer>> progressListeners = new ArrayList<>();
@@ -269,6 +270,24 @@ public final class LockstepGate {
      */
     public void onConnectionLost(Runnable listener) {
         lostConnectionListeners.add(listener);
+    }
+
+    /**
+     * Told once, when the relay has closed the game on purpose ({@link RoomClosed}): over at once, no relay to find
+     * again, and not a connection lost. On the game's thread, as every pump.
+     */
+    public void onRoomClosed(Runnable listener) {
+        closedListeners.add(listener);
+    }
+
+    /**
+     * For the relay: tell every other peer the game is closed on purpose, before its links are let go. From any
+     * thread; nothing from a peer that does not relay.
+     */
+    public void closeRoom() {
+        if (host) {
+            transport.closeRoom(localPlayer);
+        }
     }
 
     /**
@@ -558,6 +577,12 @@ public final class LockstepGate {
                 leaving.computeIfAbsent(left.fromFrame(), f -> new ArrayList<>()).add(left.playerIndex());
             }
             case Resent resent -> awaitingResent.remove(resent.playerIndex());
+            case RoomClosed _ -> {
+                if (state == SessionState.RUNNING) {
+                    state = SessionState.CLOSED; // no relay to find again: it ended the game on purpose
+                    closedListeners.forEach(Runnable::run);
+                }
+            }
             case SessionHalted halted ->
                     // The host found a divergence, possibly one this peer had no
                     // way to see. Its word is enough; stopping needs no second opinion.

@@ -85,6 +85,9 @@ public final class Replay {
                 case uz.dukeengine.core.network.Resent _ -> {
                     // The relay moving is a fact about the network too; the frames it ran are the recording.
                 }
+                case uz.dukeengine.core.network.RoomClosed _ -> {
+                    // So is the room's closing: the recording keeps the frames that were played.
+                }
             }
         }
         return new Replay(commands, checkpoints);

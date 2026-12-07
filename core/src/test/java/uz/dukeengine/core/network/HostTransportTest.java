@@ -57,7 +57,8 @@ class HostTransportTest {
                 new FrameChecksum(30, 3, 7L),
                 new ChatLine(3, List.of(1), "it was him"),
                 new PeerLeft(3, 10),
-                new SessionHalted(30, 3, 1L, 2L))) {
+                new SessionHalted(30, 3, 1L, 2L),
+                new RoomClosed(3))) {
             try (var host = new HostTransport(CODEC)) {
                 var game = hosted(host);
                 game.guest2().send(NetFraming.encode(new CommandPacket(4, 2, List.of()), CODEC));
@@ -69,6 +70,19 @@ class HostTransportTest {
                 assertEquals(NetFraming.encode(new CommandPacket(4, 2, List.of()), CODEC), game.guest3().receive());
                 assertEquals(1, host.getGuestCount());
             }
+        }
+    }
+
+    /** The relay's word that the room is closed on purpose: every guest reads it, nothing is echoed, and it is no guest's to say. */
+    @Test
+    void closingTheRoomIsToldToEveryGuestAndNotEchoed() throws InterruptedException {
+        try (var host = new HostTransport(CODEC)) {
+            var game = hosted(host);
+            host.closeRoom(1);
+            assertEquals(new RoomClosed(1), NetFraming.decode(game.guest2().receive(), CODEC));
+            assertEquals(new RoomClosed(1), NetFraming.decode(game.guest3().receive(), CODEC));
+            host.pump();
+            assertTrue(game.heard().isEmpty(), "the host heard its own word back: " + game.heard());
         }
     }
 

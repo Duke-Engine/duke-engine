@@ -22,7 +22,10 @@ public enum SessionState {
     DESYNCED,
 
     /** This peer can no longer reach the game — for a guest, the host has gone. */
-    DISCONNECTED;
+    DISCONNECTED,
+
+    /** The relay closed the game on purpose ({@link RoomClosed}): over, with nothing to find again. */
+    CLOSED;
 
     /** Whether the simulation may still take another frame. */
     public boolean canAdvance() {

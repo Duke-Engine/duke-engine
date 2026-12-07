@@ -12,6 +12,7 @@ package uz.dukeengine.core.network;
  * P &lt;playerIndex&gt; &lt;percent&gt;
  * T &lt;sender&gt; &lt;recipients, joined by ':', or '-'&gt; &lt;text, URL-encoded&gt;
  * R &lt;playerIndex&gt;
+ * E &lt;playerIndex&gt;
  * X &lt;sender&gt; &lt;a line of the game's own, beside the lock-step&gt;
  * </pre>
  *
@@ -33,6 +34,7 @@ public final class NetFraming {
     private static final char PROGRESS = 'P';
     private static final char TALK = 'T';
     private static final char RESENT = 'R';
+    private static final char CLOSED = 'E';
     private static final char ASIDE = 'X';
 
     private NetFraming() {
@@ -75,6 +77,7 @@ public final class NetFraming {
                     + " " + oneLine(java.net.URLEncoder.encode(line.text(), java.nio.charset.StandardCharsets.UTF_8),
                             "a chat line");
             case Resent resent -> RESENT + " " + resent.playerIndex();
+            case RoomClosed closed -> CLOSED + " " + closed.playerIndex();
         };
     }
 
@@ -106,6 +109,7 @@ public final class NetFraming {
             case PROGRESS -> decodeProgress(body);
             case TALK -> decodeTalk(body);
             case RESENT -> new Resent(Integer.parseInt(body.trim()));
+            case CLOSED -> new RoomClosed(Integer.parseInt(body.trim()));
             default -> throw new IllegalArgumentException("unknown net message kind: " + line);
         };
     }

@@ -5,6 +5,15 @@ when it does, this page says exactly what to change and how.
 
 ## Unreleased
 
+A host that closes the room on purpose says so: `MultiplayerSession.closeRoom()` sends every guest a `RoomClosed` (a
+line `E <player>`, said by the relay alone, from any thread, not echoed) and then closes. A guest's `LockstepGate` goes
+to `SessionState.CLOSED` at once and tells `onRoomClosed` once, with no relay to find again (a `RelayFallback` is not
+tried) and no silence limit to wait out; it is not `isConnectionLost`. A game that told its guests with an aside line
+and let the link's end do the rest (romchi) has the end of the link read as a lost connection, or a silence of up to
+twice the limit, whenever the line was lost or came after it. A guest that sends `RoomClosed` is let go, as for any word
+not its own. A transport with no peers says nothing (`Transport.closeRoom`, a default). Nothing to change: a game
+that wants it calls `closeRoom` where it called `close` to leave, and listens with `onRoomClosed`.
+
 `Duke3D.noStoppedBanner()` turns off the client's "THE GAME STOPPED", drawn over everything, a game that draws its own
 screens included, once the game's world has failed (`DukeGame.failure()`). A game that says so its own way (romchi tells
 it on its own screen, in its own language) asks for it; the 3D client of any other game says it as before. Nothing to

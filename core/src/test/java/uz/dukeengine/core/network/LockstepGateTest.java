@@ -572,6 +572,7 @@ class LockstepGateTest {
     private static final class Mute implements Transport {
         final List<Consumer<NetMessage>> heard = new ArrayList<>();
         final List<Integer> dropped = new ArrayList<>();
+        int closings;
 
         @Override
         public void send(NetMessage message) {
@@ -586,6 +587,11 @@ class LockstepGateTest {
         @Override
         public void drop(int playerIndex) {
             dropped.add(playerIndex);
+        }
+
+        @Override
+        public void closeRoom(int sender) {
+            closings++;
         }
 
         void hear(NetMessage message) {
@@ -664,6 +670,34 @@ class LockstepGateTest {
             }
         }
         assertEquals(List.of(2), left, "silent after loading");
+    }
+
+    /** The relay's word that the room is closed on purpose ends a guest at once: no relay to find again, no limit to wait. */
+    @Test
+    void aClosedRoomEndsAGuestAtOnce() {
+        var mute = new Mute();
+        var scheduler = new LockstepScheduler(List.of(1, 2));
+        scheduler.init();
+        var guest = new LockstepGate(scheduler, mute, 2, 3, false);
+        var closed = new ArrayList<String>();
+        guest.onRoomClosed(() -> closed.add("closed"));
+        guest.onConnectionLost(() -> closed.add("lost"));
+        var logic = new PeerLogic();
+        logic.init();
+        guest.beforeStep(logic);
+
+        mute.hear(new RoomClosed(1));
+        mute.hear(new RoomClosed(1));
+        assertEquals(SessionState.CLOSED, guest.getState());
+        assertEquals(List.of("closed"), closed, "once, and not as a connection lost");
+        assertFalse(guest.isConnectionLost());
+        assertFalse(guest.beforeStep(logic));
+
+        guest.closeRoom();
+        assertEquals(0, mute.closings, "a guest does not close the room");
+        var host = new LockstepGate(scheduler, mute, 1, 3, true);
+        host.closeRoom();
+        assertEquals(1, mute.closings);
     }
 
     /** A peer's packet that orders another's things in his name: those orders are left out, alike on every peer. */

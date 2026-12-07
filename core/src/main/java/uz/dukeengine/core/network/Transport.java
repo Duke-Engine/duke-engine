@@ -53,6 +53,13 @@ public interface Transport {
     }
 
     /**
+     * The relay's word to every other peer, from any thread, that it is closing the game on purpose ({@link
+     * RoomClosed}): not echoed back, and not ordered with the frames. Nothing, for a transport with no peers.
+     */
+    default void closeRoom(int sender) {
+    }
+
+    /**
      * Register a listener told, on a reader's thread and never the game's, each line said aside by a peer: who said
      * it, as the relay saw it, and what.
      */

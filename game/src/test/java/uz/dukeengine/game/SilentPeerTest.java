@@ -19,6 +19,7 @@ class SilentPeerTest {
     private static final int TWO_PORT = 17831;
     private static final int THREE_PORT = 17832;
     private static final int FROZEN_HOST_PORT = 17833;
+    private static final int CLOSED_PORT = 17834;
 
     @Test
     @Timeout(60)
@@ -105,6 +106,35 @@ class SilentPeerTest {
         assertTrue(guest.frame() >= hostStoppedAt + 90, "the guest ran on: " + guest.frame());
         assertNotNull(guest.leftAt().get(1), "told the host left");
         assertTrue(tookMillis >= 1000, "not before twice its limit: " + tookMillis);
+        sessions.forEach(MultiplayerSession::close);
+    }
+
+    /**
+     * A host that closes the room on purpose is told so to the guest as it goes: the guest's game is over at once, as
+     * closed and not as a connection lost, with no silence limit to wait out and no relay to find again.
+     */
+    @Test
+    @Timeout(60)
+    void aGuestIsToldAtOnceThatTheHostClosedTheRoom() throws Exception {
+        var sessions = HostLeavesTest.sessions(CLOSED_PORT, 2);
+        var host = HostLeavesTest.watched(2, sessions.getFirst());
+        var guest = HostLeavesTest.watched(2, sessions.get(1));
+        var closed = new java.util.concurrent.atomic.AtomicInteger();
+        sessions.get(1).onRoomClosed(closed::incrementAndGet);
+        long giveUp = System.nanoTime() + TimeUnit.SECONDS.toNanos(45);
+        HostLeavesTest.stepUntil(List.of(host, guest), 60, giveUp);
+
+        long closedAt = System.nanoTime();
+        sessions.getFirst().closeRoom();
+        while (closed.get() == 0 && System.nanoTime() < giveUp) {
+            guest.game().runHeadless(1);
+            Thread.sleep(2);
+        }
+
+        assertEquals(1, closed.get(), "told once that the host closed the room");
+        assertTrue(TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - closedAt) < 2000, "at once, not at a limit");
+        assertEquals(uz.dukeengine.core.network.SessionState.CLOSED, sessions.get(1).getState());
+        assertTrue(!sessions.get(1).isConnectionLost(), "closed on purpose is no connection lost");
         sessions.forEach(MultiplayerSession::close);
     }
 }

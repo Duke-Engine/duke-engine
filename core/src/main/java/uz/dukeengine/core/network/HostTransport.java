@@ -128,6 +128,14 @@ public final class HostTransport implements Transport, AutoCloseable {
     }
 
     @Override
+    public void closeRoom(int sender) {
+        var line = NetFraming.encode(new RoomClosed(sender), codec);
+        for (var link : links.values()) {
+            writeLine(link, line);
+        }
+    }
+
+    @Override
     public void onAside(BiConsumer<Integer, String> listener) {
         asides.add(listener);
     }
@@ -239,7 +247,7 @@ public final class HostTransport implements Transport, AutoCloseable {
                 link.resending = false;
                 yield resent.playerIndex() == self;
             }
-            case PeerLeft _, SessionHalted _ -> false;
+            case PeerLeft _, SessionHalted _, RoomClosed _ -> false;
         };
     }
 

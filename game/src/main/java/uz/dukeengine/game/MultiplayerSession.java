@@ -562,6 +562,24 @@ public final class MultiplayerSession implements AutoCloseable {
         gate.onPlayerLeft(listener);
     }
 
+    /**
+     * Told once, on the game's thread, when the host has closed the game on purpose ({@link #closeRoom}): over at
+     * once — the game is not found again through the next in the seats, and the silence limit is not waited out.
+     */
+    public void onRoomClosed(Runnable listener) {
+        gate.onRoomClosed(listener);
+    }
+
+    /**
+     * On the host: say to every guest that the game is closed on purpose, then close — what a host leaving the game
+     * does, so its guests end at once with {@link #onRoomClosed} and not as a lost connection. From any thread; on a
+     * guest it only closes.
+     */
+    public void closeRoom() {
+        gate.closeRoom();
+        close();
+    }
+
     /** Told once, when this machine is cut off from the game for good. */
     public void onConnectionLost(Runnable listener) {
         gate.onConnectionLost(listener);
