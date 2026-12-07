@@ -98,6 +98,8 @@ public final class LockstepGate {
     private boolean relayDropped;
     /** How long a player may say nothing while a frame waits on him before the relay takes him out; 0 for ever. */
     private long silenceLimitMillis;
+    /** How long a relay may say nothing while a frame waits before a guest lets go of it; 0 for ever. */
+    private long relayLimitMillis;
     /** Those the relay has declared gone, each once. */
     private final java.util.Set<Integer> declaredGone = new java.util.HashSet<>();
     /** Those the game has voted out, taken out by the relay at its next frame. */
@@ -294,14 +296,33 @@ public final class LockstepGate {
     }
 
     /**
-     * For the relay: take out a player who has sent nothing for {@code millis} while a frame waits on him, as one whose
-     * link closed is — the reference's NetworkPlayerTimeoutTime, 60 s. For a guest: let go of a relay that has sent
-     * nothing for twice that while a frame waits, once it has been heard step. A relay that holds no seat ({@code
-     * MultiplayerRelay}) keeps a limit of its own: set it there too wherever its players set one, or a guest lets go
-     * of a relay that is only waiting on someone else. 0, the default, waits for ever.
+     * Both limits at once, the relay's {@link #setPlayerSilenceLimit} at {@code millis} and a guest's {@link
+     * #setRelaySilenceLimit} at twice it, so a relay waiting on someone else's silence takes him out first and is
+     * heard again. A relay that holds no seat ({@code MultiplayerRelay}) keeps a limit of its own: set it there too
+     * wherever its players set one, or a guest lets go of a relay that is only waiting on someone else. 0, the
+     * default, waits for ever.
      */
     public void setSilenceLimit(long millis) {
+        setPlayerSilenceLimit(millis);
+        setRelaySilenceLimit(2 * Math.max(0L, millis));
+    }
+
+    /**
+     * For the relay: take out a player who has sent nothing for {@code millis} while a frame waits on him, as one whose
+     * link closed is — the reference's NetworkPlayerTimeoutTime, 60 s. A packet of his, or load progress, is his being
+     * heard. 0, the default, waits for ever.
+     */
+    public void setPlayerSilenceLimit(long millis) {
         this.silenceLimitMillis = Math.max(0L, millis);
+    }
+
+    /**
+     * For a guest: let go of a relay that has sent nothing for {@code millis} while a frame waits, once it has been
+     * heard step, as one whose link closed — so keep it above the relay's own {@link #setPlayerSilenceLimit}, which
+     * takes out the one it is waiting on and is heard again. 0, the default, waits for ever.
+     */
+    public void setRelaySilenceLimit(long millis) {
+        this.relayLimitMillis = Math.max(0L, millis);
     }
 
     /**
@@ -454,13 +475,13 @@ public final class LockstepGate {
     }
 
     /**
-     * For a guest given a limit: a relay that has sent nothing at all for twice it while a frame waits — hung, asleep,
+     * For a guest given a limit: a relay that has sent nothing at all for the limit while a frame waits — hung, asleep,
      * off its network with the connection open — is let go as one whose link closed, so the game is found again or
-     * ends. Twice, so a relay waiting on someone else's silence takes him out first and is heard again.
+     * ends.
      */
     private void letGoOfASilentRelay(int frame) {
-        if (silenceLimitMillis <= 0 || !relayStepped || relayDropped || scheduler.isFrameReady(frame)
-                || clock.getAsLong() - othersHeardAt <= 2 * silenceLimitMillis) {
+        if (relayLimitMillis <= 0 || !relayStepped || relayDropped || scheduler.isFrameReady(frame)
+                || clock.getAsLong() - othersHeardAt <= relayLimitMillis) {
             return; // a relay not yet stepping may be loading still, for as long as it takes
         }
         relayDropped = true; // once: a transport that cannot let go is not told again every frame
@@ -551,6 +572,7 @@ public final class LockstepGate {
                 }
             }
             case LoadProgress progress -> {
+                lastHeard.put(progress.playerIndex(), clock.getAsLong()); // still loading is not silent
                 heardFrom(progress.playerIndex());
                 if (progress.playerIndex() != localPlayer) { // our own send echoes back
                     for (var listener : progressListeners) {

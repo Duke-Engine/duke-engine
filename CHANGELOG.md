@@ -5,6 +5,19 @@ when it does, this page says exactly what to change and how.
 
 ## Unreleased
 
+A guest's wait on a silent host and a host's wait on a silent guest are two limits, set apart. `setSilenceLimit` was one
+number for both jobs (the host takes a guest out after it, a guest lets go of a host after twice it), and a game that
+wanted a guest to put up with a long hiccup of the host's, over the internet, had to let a silent guest hold the host's
+game up as long. `LockstepGate.setPlayerSilenceLimit` / `MultiplayerSession.setPlayerSilenceLimit` is the host's, for a
+player it waits on; `setRelaySilenceLimit` is a guest's, for the host it waits on. `setSilenceLimit(L)` is both, at `L`
+and `2L`, as before. Nothing to change.
+
+A guest still loading is no longer silent: the progress it says (`LoadProgress`, `DukeGame.loadProgress`) counts, as a
+packet does, as its being heard, on the host that takes out a player silent past the limit (`LockstepGate`) and on a
+`MultiplayerRelay` that holds no seat. Before, only a command packet did, so a guest that took longer than the limit to
+load a match (a slow machine, a big file) was taken out as silent while it loaded and told so as it arrived at the
+first frame. Nothing to change.
+
 A game on NVIDIA's Linux driver ends when its window closes. Played half a minute or more, it did not: the JVM was gone
 but the process stayed, for ever, in the driver's exit handler (libGLX_nvidia, in pthread_join on a thread already
 gone), and once a signal woke it (a `jstack`) it aborted on a double free, exit 134. Romchi on driver 620.73 hung so 10

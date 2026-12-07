@@ -535,6 +535,23 @@ public final class MultiplayerSession implements AutoCloseable {
         gate.setSilenceLimit(limit == null ? 0L : limit.toMillis());
     }
 
+    /**
+     * On the host alone: take out a player who has sent nothing for {@code limit} while the game waits on him, as
+     * {@link #setSilenceLimit} does — without touching how long a guest waits on a silent host.
+     */
+    public void setPlayerSilenceLimit(java.time.Duration limit) {
+        gate.setPlayerSilenceLimit(limit == null ? 0L : limit.toMillis());
+    }
+
+    /**
+     * On a guest alone: let go of a host that has sent nothing for {@code limit} while the game waits, once it has
+     * been heard step, as {@link #setSilenceLimit} does at twice its limit. Keep it above the host's own limit for
+     * the players it waits on. {@code Duration.ZERO}, the default, waits for ever.
+     */
+    public void setRelaySilenceLimit(java.time.Duration limit) {
+        gate.setRelaySilenceLimit(limit == null ? 0L : limit.toMillis());
+    }
+
     /** On the host: take {@code player} out on the game's word — a vote on its waiting screen — the same way. */
     public void takeOut(int player) {
         gate.takeOut(player);

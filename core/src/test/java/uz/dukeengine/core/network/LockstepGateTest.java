@@ -568,6 +568,104 @@ class LockstepGateTest {
         assertEquals(1, dropped.size(), "silent past twice the limit: let go, once");
     }
 
+    /** A transport that reaches nobody, to hand a gate any message and see what it does about it. */
+    private static final class Mute implements Transport {
+        final List<Consumer<NetMessage>> heard = new ArrayList<>();
+        final List<Integer> dropped = new ArrayList<>();
+
+        @Override
+        public void send(NetMessage message) {
+            hear(message); // a peer hears itself, as over every transport
+        }
+
+        @Override
+        public void subscribe(Consumer<NetMessage> listener) {
+            heard.add(listener);
+        }
+
+        @Override
+        public void drop(int playerIndex) {
+            dropped.add(playerIndex);
+        }
+
+        void hear(NetMessage message) {
+            heard.forEach(listener -> listener.accept(message));
+        }
+    }
+
+    /** The two limits are two: the relay's for a player silent, a guest's for a relay silent, each on its own. */
+    @Test
+    void theLimitForAPlayerAndTheLimitForARelayAreSetApart() {
+        long[] now = {0L};
+        var scheduler = new LockstepScheduler(List.of(1, 2));
+        scheduler.init();
+        var host = new LockstepGate(scheduler, new Mute(), 1, 3, true, null, () -> now[0]);
+        host.setRelaySilenceLimit(500L); // a host does not wait on a relay
+        var left = new ArrayList<Integer>();
+        host.onPlayerLeft(left::add);
+        var logic = new PeerLogic();
+        logic.init();
+        now[0] = 60_000L;
+        for (int turn = 0; turn < 10; turn++) {
+            host.beforeStep(logic);
+        }
+        assertTrue(left.isEmpty(), "the relay's limit took a player out");
+        host.setPlayerSilenceLimit(1_000L);
+        for (int turn = 0; turn < 10; turn++) {
+            if (host.beforeStep(logic)) {
+                logic.update();
+            }
+        }
+        assertEquals(List.of(2), left);
+
+        var mute = new Mute();
+        var guestScheduler = new LockstepScheduler(List.of(1, 2));
+        guestScheduler.init();
+        var guest = new LockstepGate(guestScheduler, mute, 2, 3, false, null, () -> now[0]);
+        guest.setPlayerSilenceLimit(500L); // a guest does not take the relay out
+        guest.setRelaySilenceLimit(20_000L);
+        var guestLogic = new PeerLogic();
+        guestLogic.init();
+        mute.hear(new CommandPacket(0, 1, List.of()));
+        now[0] += 19_000L;
+        guest.beforeStep(guestLogic);
+        assertTrue(mute.dropped.isEmpty(), "let go before the relay's limit, or at the player's");
+        now[0] += 2_000L;
+        guest.beforeStep(guestLogic);
+        assertEquals(1, mute.dropped.size(), "a relay silent past 20 s");
+    }
+
+    /** A guest still loading says how far it has got, and is heard: not taken out as silent while it does. */
+    @Test
+    void loadingProgressIsBeingHeard() {
+        long[] now = {0L};
+        var mute = new Mute();
+        var scheduler = new LockstepScheduler(List.of(1, 2));
+        scheduler.init();
+        var host = new LockstepGate(scheduler, mute, 1, 3, true, null, () -> now[0]);
+        host.setSilenceLimit(1_000L);
+        var left = new ArrayList<Integer>();
+        host.onPlayerLeft(left::add);
+        var logic = new PeerLogic();
+        logic.init();
+        for (int step = 1; step <= 10; step++) { // ten seconds of loading, a word every 800 ms
+            now[0] += 800L;
+            mute.hear(new LoadProgress(2, step * 10));
+            for (int turn = 0; turn < 5; turn++) {
+                host.beforeStep(logic);
+            }
+        }
+        assertTrue(left.isEmpty(), "a guest that reported its loading was taken out");
+        assertEquals(List.of(new LockstepGate.Waiting(2, 0L)), host.waitingFor());
+        now[0] += 1_500L; // and then nothing
+        for (int turn = 0; turn < 20; turn++) {
+            if (host.beforeStep(logic)) {
+                logic.update();
+            }
+        }
+        assertEquals(List.of(2), left, "silent after loading");
+    }
+
     /** A peer's packet that orders another's things in his name: those orders are left out, alike on every peer. */
     @Test
     void anOrderInAnothersNameIsLeftOutEverywhere() {

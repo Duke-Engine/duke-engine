@@ -16,6 +16,7 @@ import uz.dukeengine.core.network.Desync;
 import uz.dukeengine.core.network.FrameChecksum;
 import uz.dukeengine.core.network.HostTransport;
 import uz.dukeengine.core.network.LineChannel;
+import uz.dukeengine.core.network.LoadProgress;
 import uz.dukeengine.core.network.LockstepGate;
 import uz.dukeengine.core.network.NetMessage;
 import uz.dukeengine.core.network.PeerLeft;
@@ -217,6 +218,7 @@ public final class MultiplayerRelay implements AutoCloseable {
                 lastHeard.put(packet.playerIndex(), millisNow());
             }
             case FrameChecksum reported -> compare(reported);
+            case LoadProgress progress -> lastHeard.put(progress.playerIndex(), millisNow()); // loading is not silent
             default -> {
             }
         }
