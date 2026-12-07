@@ -408,6 +408,8 @@ final class DukeRtsApp extends SimpleApplication {
     }
     private BitmapText buildMenu;
     private BannerPanel banner;
+    /** Whether a failed world shows "THE GAME STOPPED" — see {@link Duke3D#noStoppedBanner}. */
+    private boolean stoppedBanner = true;
     /** The minimap, in the corner or in a part's socket — see {@link MinimapView}. */
     private MinimapView minimapView;
 
@@ -888,6 +890,10 @@ final class DukeRtsApp extends SimpleApplication {
     }
 
     /** The world's ground hidden — see {@link Duke3D#noGround}; rebuilds fill the same node, so it stays hidden. */
+    void noStoppedBanner() {
+        stoppedBanner = false;
+    }
+
     void noGround() {
         terrainNode.setCullHint(Spatial.CullHint.Always);
     }
@@ -2866,7 +2872,7 @@ final class DukeRtsApp extends SimpleApplication {
     }
 
     private void updateBanner() {
-        if (game.failure() != null) {
+        if (game.failure() != null && stoppedBanner) {
             // over a game's own screens too: the world under it has stopped, and nothing else would say so
             banner.show("THE GAME STOPPED", hudScale.of(cam.getWidth()), hudScale.of(cam.getHeight()));
             return;

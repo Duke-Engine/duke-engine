@@ -613,6 +613,15 @@ public final class Duke3D {
         later(DukeRtsApp::relightRoomProbes);
     }
 
+    /**
+     * Not the client's "THE GAME STOPPED" over the window when the game's world has failed ({@code DukeGame.failure()}):
+     * for a game that draws its own screens and says so its own way, in its own words. From any thread.
+     */
+    public Duke3D noStoppedBanner() {
+        later(DukeRtsApp::noStoppedBanner);
+        return this;
+    }
+
     /** No ground drawn for the world, for a game whose {@link #scene} lays its own floor. */
     public Duke3D noGround() {
         later(DukeRtsApp::noGround);

@@ -5,6 +5,11 @@ when it does, this page says exactly what to change and how.
 
 ## Unreleased
 
+`Duke3D.noStoppedBanner()` turns off the client's "THE GAME STOPPED", drawn over everything, a game that draws its own
+screens included, once the game's world has failed (`DukeGame.failure()`). A game that says so its own way (romchi tells
+it on its own screen, in its own language) asks for it; the 3D client of any other game says it as before. Nothing to
+change.
+
 A guest's wait on a silent host and a host's wait on a silent guest are two limits, set apart. `setSilenceLimit` was one
 number for both jobs (the host takes a guest out after it, a guest lets go of a host after twice it), and a game that
 wanted a guest to put up with a long hiccup of the host's, over the internet, had to let a silent guest hold the host's
