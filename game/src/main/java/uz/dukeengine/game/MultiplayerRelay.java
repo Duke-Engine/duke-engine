@@ -202,9 +202,10 @@ public final class MultiplayerRelay implements AutoCloseable {
      */
     private int heldOf(int seat) {
         int held = highestHeld.getOrDefault(seat, -1);
-        for (var other : highestHeld.entrySet()) {
-            if (other.getKey() != seat && !gone.contains(other.getKey())) {
-                held = Math.min(held, other.getValue() + MultiplayerSession.FRAME_DELAY * 4);
+        // Every seat still in, heard from or not: one whose first packet is still on its way caps the liar as well.
+        for (int other = 1; other <= playerCount; other++) {
+            if (other != seat && !gone.contains(other)) {
+                held = Math.min(held, highestHeld.getOrDefault(other, -1) + MultiplayerSession.FRAME_DELAY * 4);
             }
         }
         return held;

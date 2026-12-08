@@ -186,4 +186,36 @@ class MultiplayerRelayTest {
             relay.close();
         }
     }
+
+    /** The same lie told before the other seat was heard from at all: still not where it leaves from. */
+    @Test
+    @Timeout(30)
+    void aSeatsFrameFarPastAnUnheardSeatIsNotWhereItLeavesFrom() throws Exception {
+        var relay = new MultiplayerRelay(2, "");
+        var heard = new CopyOnWriteArrayList<NetMessage>();
+        relay.onHeard(heard::add);
+        var codec = uz.dukeengine.core.Flavour.found().codec();
+        var guests = new ArrayList<LineChannel>();
+        for (int seat = 1; seat <= 2; seat++) {
+            var pair = LineChannel.pair();
+            pair[1].send("DUKE-JOIN");
+            assertEquals(seat, relay.admit(pair[0]));
+            guests.add(pair[1]);
+        }
+        try {
+            guests.get(1).send(uz.dukeengine.core.network.NetFraming.encode(
+                    new CommandPacket(Integer.MAX_VALUE - 1, 2, List.of()), codec));
+            guests.get(1).close();
+            while (heard.stream().noneMatch(uz.dukeengine.core.network.PeerLeft.class::isInstance)) {
+                relay.pump();
+                Thread.sleep(1);
+            }
+            var left = heard.stream().filter(uz.dukeengine.core.network.PeerLeft.class::isInstance)
+                    .map(uz.dukeengine.core.network.PeerLeft.class::cast).findFirst().orElseThrow();
+            assertEquals(2, left.playerIndex());
+            assertTrue(left.fromFrame() <= MultiplayerSession.FRAME_DELAY * 4, "left from " + left.fromFrame());
+        } finally {
+            relay.close();
+        }
+    }
 }
