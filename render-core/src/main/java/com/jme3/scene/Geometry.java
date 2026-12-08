@@ -477,7 +477,9 @@ public class Geometry extends Spatial {
         assert (refreshFlags & (RF_BOUND | RF_TRANSFORM)) == 0;
 
         // A ray that misses the bound misses the mesh: return before the mesh builds its tree, which costs a frame or more.
-        if (other instanceof com.jme3.math.Ray ray && worldBound != null && !worldBound.intersects(ray)) {
+        // So does one that ends short of it: a ray of a few metres builds no tree of what stands far along its line.
+        if (other instanceof com.jme3.math.Ray ray && worldBound != null
+                && (!worldBound.intersects(ray) || worldBound.distanceToEdge(ray.getOrigin()) > ray.getLimit())) {
             return 0;
         }
         if (mesh != null) {
