@@ -215,6 +215,12 @@ public class GlfwMouseInput implements MouseInput {
         }
 
         initCurrentMousePosition(window);
+        // A held mouse (GLFW_CURSOR_DISABLED) is read from the device's own motion where the platform has it. GLFW's
+        // other way, the pointer put back in the middle of the window at each poll, reaches an X11 window under
+        // Wayland only every other frame: a view turned by it steps at half the frame rate.
+        if (glfwRawMouseMotionSupported()) {
+            glfwSetInputMode(window, GLFW_RAW_MOUSE_MOTION, GLFW_TRUE);
+        }
         glfwSetCursorPosCallback(window, cursorPosCallback = new GLFWCursorPosCallback() {
             @Override
             public void invoke(final long window, final double xpos, final double ypos) {
