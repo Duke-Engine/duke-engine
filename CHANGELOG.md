@@ -3,7 +3,7 @@
 Versions are `major.minor.patch`. While the major is 0, a minor may break what came before — and
 when it does, this page says exactly what to change and how.
 
-## Unreleased
+## 0.11.0
 
 A host that closes the room on purpose says so: `MultiplayerSession.closeRoom()` sends every guest a `RoomClosed` (a
 line `E <player>`, said by the relay alone, from any thread, not echoed) and then closes. A guest's `LockstepGate` goes
