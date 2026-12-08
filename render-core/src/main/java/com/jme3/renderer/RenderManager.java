@@ -654,6 +654,7 @@ public class RenderManager {
      */
     public void renderGeometry(Geometry geom, LightList lights) {
         if (renderFilter != null && !renderFilter.test(geom)) return;
+        long first = com.jme3.profile.FirstUse.start();
         this.renderer.pushDebugGroup(geom.getName());
         if (geom.isIgnoreTransform()) {
             setWorldMatrix(Matrix4f.IDENTITY);
@@ -712,6 +713,11 @@ public class RenderManager {
             material.render(geom, lightList, this);
         }
         this.renderer.popDebugGroup();
+        // A draw this long is no steady cost: a shader made for it, or the driver finishing one at its first draw.
+        if (first != 0L && System.nanoTime() - first > 2_000_000L) {
+            com.jme3.profile.FirstUse.done(first, "draw", geom.getName()
+                    + (forcedTechnique == null ? "" : " as " + forcedTechnique) + " (" + material.getMaterialDef().getName() + ")");
+        }
     }
 
     /**

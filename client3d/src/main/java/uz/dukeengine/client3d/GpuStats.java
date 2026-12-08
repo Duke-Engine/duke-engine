@@ -16,7 +16,8 @@ import java.util.logging.Logger;
  * Where a frame's time goes on the card as well as on the processor: jME's {@link DetailedProfiler}, which times each
  * step of the frame (each view, bucket and filter) with a GL timer query and reads it back frames later, logged every
  * {@code duke.stats} seconds as the costliest steps and the frame's whole card time. A frame that takes
- * {@link #SLOW_NANOS} or more from one start to the next is logged too, its processor time by step: what a hitch was.
+ * {@link #SLOW_NANOS} or more from one start to the next is logged too, its processor time by step and what was made
+ * in it for the first time ({@link com.jme3.profile.FirstUse}: collision trees, shaders, textures, buffers): what a hitch was.
  * Off unless {@code duke.gpu} is true too: the queries cost a little themselves.
  */
 final class GpuStats extends DetailedProfiler {
@@ -44,7 +45,8 @@ final class GpuStats extends DetailedProfiler {
     /** The profiler asked for by {@code duke.gpu} and {@code duke.stats}, or null (the properties are read now). */
     static GpuStats asked() {
         int seconds = Integer.getInteger("duke.stats", 0);
-        return seconds > 0 && Boolean.getBoolean("duke.gpu") ? new GpuStats(seconds * 1_000_000_000L) : null;
+        com.jme3.profile.FirstUse.on = seconds > 0 && Boolean.getBoolean("duke.gpu");
+        return com.jme3.profile.FirstUse.on ? new GpuStats(seconds * 1_000_000_000L) : null;
     }
 
     @Override
@@ -53,8 +55,10 @@ final class GpuStats extends DetailedProfiler {
         if (appStep == AppStep.BeginFrame) {
             // What came after the last frame's end (the swap, the wait for the card) is that frame's too.
             mark("AfterEndFrame", now);
+            // Taken every frame, so a slow frame's notes are its own.
+            var first = com.jme3.profile.FirstUse.take();
             if (frameFrom >= 0 && now - frameFrom >= SLOW_NANOS) {
-                LOG.info(hitch(now - frameFrom, spent));
+                LOG.info(hitch(now - frameFrom, spent) + (first.isEmpty() ? "" : " || " + first));
             }
             spent.clear();
             frameFrom = now;

@@ -260,6 +260,10 @@ public abstract class SimpleApplication extends LegacyApplication {
         stateManager.update(tpf);
 
         // simple update and root node
+        if (prof != null) {
+            // duke-engine: its time is its own in a profile, not the last state's.
+            prof.appSubStep("simpleUpdate");
+        }
         simpleUpdate(tpf);
 
         if (prof != null) {

@@ -484,7 +484,12 @@ public class Geometry extends Spatial {
             // NOTE: BIHTree in mesh already checks collision with the
             // mesh's bound
             int prevSize = results.size();
+            long first = mesh.hasCollisionData() ? 0L : com.jme3.profile.FirstUse.start();
             int added = mesh.collideWith(other, cachedWorldMat, worldBound, results);
+            if (first != 0L) {
+                com.jme3.profile.FirstUse.done(first, "tree",
+                        (parent == null ? "" : parent.getName() + "/") + name + " " + mesh.getTriangleCount() + " tris");
+            }
             int newSize = results.size();
             for (int i = prevSize; i < newSize; i++) {
                 results.getCollisionDirect(i).setGeometry(this);

@@ -1747,7 +1747,15 @@ public final class GLRenderer implements Renderer {
             throw new IllegalArgumentException("Shader cannot be null");
         } else {            
             if (shader.isUpdateNeeded()) {
+                long first = com.jme3.profile.FirstUse.start();
                 updateShaderData(shader);
+                if (first != 0L) {
+                    var names = new StringBuilder();
+                    for (ShaderSource source : shader.getSources()) {
+                        names.append(names.isEmpty() ? "" : "+").append(source.getName());
+                    }
+                    com.jme3.profile.FirstUse.done(first, "shader", names.toString());
+                }
             }
 
             // NOTE: might want to check if any of the
@@ -2741,7 +2749,11 @@ public final class GLRenderer implements Renderer {
                 scaleToPot = true;
             }
 
+            long first = com.jme3.profile.FirstUse.start();
             updateTexImageData(image, tex.getType(), unit, scaleToPot);
+            if (first != 0L) {
+                com.jme3.profile.FirstUse.done(first, "texture", tex.getName() + " " + image.getWidth() + "x" + image.getHeight());
+            }
         }
 
         int texId = image.getId();
@@ -2907,6 +2919,7 @@ public final class GLRenderer implements Renderer {
 
             created = true;
         }
+        long first = created ? com.jme3.profile.FirstUse.start() : 0L;
 
         // bind buffer
         int target;
@@ -2954,6 +2967,9 @@ public final class GLRenderer implements Renderer {
         }
 
         vb.clearUpdateNeeded();
+        if (first != 0L) {
+            com.jme3.profile.FirstUse.done(first, "buffer", vb.getBufferType() + " " + vb.getData().capacity() + " elements");
+        }
     }
 
     private int resolveUsageHint(BufferObject.AccessHint ah, BufferObject.NatureHint nh) {

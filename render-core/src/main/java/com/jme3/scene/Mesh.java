@@ -1006,6 +1006,11 @@ public class Mesh implements Savable, Cloneable, JmeCloneable {
         collisionTree = tree;
     }
 
+    /** duke-engine: whether the collision tree is built already; a ray's first touch builds it otherwise. */
+    public boolean hasCollisionData() {
+        return collisionTree != null;
+    }
+
     /**
      * Clears any previously generated collision data.  Use this if
      * the mesh has changed in some way that invalidates any previously
