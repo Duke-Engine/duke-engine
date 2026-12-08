@@ -24,6 +24,14 @@ public final class Jdk {
         LockSupport.parkNanos(nanos);
     }
 
+    /**
+     * Whether {@link #park} wakes about on time here. shortcut: macOS is taken to say no, since its CI runners wake a
+     * 21 ms park after 60 to 70 ms; measure on a real Mac and park there too if it keeps time.
+     */
+    public static boolean parks() {
+        return !System.getProperty("os.name", "").startsWith("Mac");
+    }
+
     /** As {@code ClassLoader.getResources}. */
     public static Enumeration<URL> resources(ClassLoader loader, String path) throws IOException {
         return loader.getResources(path);

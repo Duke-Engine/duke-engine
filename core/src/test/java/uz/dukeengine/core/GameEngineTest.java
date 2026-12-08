@@ -130,7 +130,8 @@ class GameEngineTest {
             double[] run = cappedRun();
             double busy = run[0];
             double mean = run[1];
-            if (busy < 0.25 && Math.abs(mean - target) < target / 10) {
+            // Where the loop spins on purpose (GameEngine.PARKS), only its pace is asked for.
+            if ((busy < 0.25 || !GameEngine.PARKS) && Math.abs(mean - target) < target / 10) {
                 return;
             }
             tries += String.format(" [cpu %.1f%%, period %.3f ms]", busy * 100, mean / 1e6);

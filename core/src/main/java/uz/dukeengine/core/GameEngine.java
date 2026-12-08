@@ -35,6 +35,9 @@ public abstract class GameEngine extends SubsystemInterface {
      */
     private static final long SPIN_NANOS = 1_000_000L;
 
+    /** Whether the wait parks at all: where a park wakes far too late, the whole wait is spun, as it was before. */
+    static final boolean PARKS = uz.dukeengine.core.data.Jdk.parks();
+
     private final SubsystemList subsystems = new SubsystemList();
 
     private int maxFps = GameConstants.DEFAULT_MAX_FPS;
@@ -200,7 +203,7 @@ public abstract class GameEngine extends SubsystemInterface {
         long frameNanos = 1_000_000_000L / maxFps;
         long now = System.nanoTime();
         for (long left; (left = frameNanos - (now - lastFrameMark)) > 0; now = System.nanoTime()) {
-            if (left > SPIN_NANOS) {
+            if (left > SPIN_NANOS && PARKS) {
                 uz.dukeengine.core.data.Jdk.park(left - SPIN_NANOS);
             } else {
                 uz.dukeengine.core.data.Jdk.spinWait();

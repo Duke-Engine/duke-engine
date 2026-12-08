@@ -180,7 +180,9 @@ room's corner by the window still paled as its far wall left the picture (its wa
 Nothing to change.
 
 The simulation's thread no longer spins a whole core between frames: `GameEngine` parks for all but the last
-millisecond of each wait (a capped loop's thread at 4% of a core, was 99%), at the same pace. Nothing to change.
+millisecond of each wait (a capped loop's thread at 4% of a core, was 99%), at the same pace. On macOS it still
+spins, as before: a park there woke a 21 ms wait after 60 to 70 ms on the CI's machines (`Jdk.parks()`). Nothing to
+change.
 
 A simulation that throws no longer leaves the window on a frozen world in silence: the exception is logged with its
 stack, a network match lets go of its peers all the same, `DukeGame.failure()` says what stopped it, and the 3D window

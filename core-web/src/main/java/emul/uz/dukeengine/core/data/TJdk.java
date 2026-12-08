@@ -28,6 +28,11 @@ public final class TJdk {
         }
     }
 
+    /** Yes: a park is a sleep, which a browser's one thread wants anyway. */
+    public static boolean parks() {
+        return true;
+    }
+
     /** None: a caller falls back to the one resource it can open by name. */
     public static Enumeration<URL> resources(ClassLoader loader, String path) {
         return Collections.emptyEnumeration();
